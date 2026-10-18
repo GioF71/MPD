@@ -50,7 +50,7 @@ Partition::BeginShutdown() noexcept
 }
 
 static void
-PrefetchSong(InputCacheManager &cache, const char *uri) noexcept
+PrefetchSong(InputCacheManager &cache, std::string_view uri) noexcept
 {
 	if (cache.Contains(uri))
 		return;
@@ -133,7 +133,7 @@ Partition::TagModified() noexcept
 }
 
 void
-Partition::TagModified(const char *uri, const Tag &tag) noexcept
+Partition::TagModified(const std::string_view uri, const Tag &tag) noexcept
 {
 	playlist.TagModified(uri, tag);
 }

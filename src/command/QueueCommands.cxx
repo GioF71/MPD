@@ -40,7 +40,7 @@ AddUri(Client &client, const LocatedUri &uri)
 #ifdef ENABLE_DATABASE
 
 static void
-AddDatabaseSelection(Partition &partition, const char *uri)
+AddDatabaseSelection(Partition &partition, const std::string_view uri)
 {
 	const ScopeBulkEdit bulk_edit(partition);
 
@@ -395,6 +395,11 @@ handle_move(Client &client, Request args, Response &r)
 	RangeArg range = args.ParseRange(0);
 	if (range.IsOpenEnded()) {
 		r.Error(ACK_ERROR_ARG, "Open-ended range not supported");
+		return CommandResult::ERROR;
+	}
+
+	if (range.IsEmpty()) {
+		r.Error(ACK_ERROR_ARG, "Empty range not supported");
 		return CommandResult::ERROR;
 	}
 

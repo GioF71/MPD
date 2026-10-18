@@ -3,7 +3,7 @@
 
 #include "song/DetachedSong.hxx"
 #include "song/LightSong.hxx"
-#include "util/UriExtract.hxx"
+#include "uri/Extract.hxx"
 #include "fs/Traits.hxx"
 
 DetachedSong::DetachedSong(const LightSong &other) noexcept
@@ -31,7 +31,7 @@ DetachedSong::operator LightSong() const noexcept
 bool
 DetachedSong::IsRemote() const noexcept
 {
-	return uri_has_scheme(GetRealURI());
+	return UriHasScheme(GetRealURI());
 }
 
 bool
@@ -46,8 +46,7 @@ DetachedSong::IsInDatabase() const noexcept
 	/* here, we use GetURI() and not GetRealURI() because
 	   GetRealURI() is never relative */
 
-	const char *_uri = GetURI();
-	return !PathTraitsUTF8::IsAbsoluteOrHasScheme(_uri);
+	return !PathTraitsUTF8::IsAbsoluteOrHasScheme(GetURI());
 }
 
 SignedSongTime

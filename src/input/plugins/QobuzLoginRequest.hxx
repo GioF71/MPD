@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "lib/curl/Request.hxx"
+#include "lib/curl/AsyncRequest.hxx"
 #include "lib/curl/StringHandler.hxx"
 
 struct QobuzSession;
@@ -14,8 +14,8 @@ public:
 	virtual void OnQobuzLoginError(std::exception_ptr error) noexcept = 0;
 };
 
-class QobuzLoginRequest final : StringCurlResponseHandler {
-	CurlRequest request;
+class QobuzLoginRequest final : Curl::StringResponseHandler {
+	Curl::AsyncRequest request;
 
 	QobuzLoginHandler &handler;
 

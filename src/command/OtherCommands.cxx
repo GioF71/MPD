@@ -18,7 +18,7 @@
 #include "decoder/DecoderPrint.hxx"
 #include "ls.hxx"
 #include "time/ChronoUtil.hxx"
-#include "util/UriUtil.hxx"
+#include "uri/Util.hxx"
 #include "util/StringAPI.hxx"
 #include "fs/AllocatedPath.hxx"
 #include "Stats.hxx"
@@ -133,12 +133,12 @@ public:
 
 	void OnTag(TagType type, std::string_view value) noexcept override {
 		if (response.GetClient().tag_mask.Test(type))
-			tag_print(response, type, value);
+			tag_print_sanitized(response, type, value);
 	}
 };
 
 static CommandResult
-handle_lsinfo_absolute(Response &r, const char *uri)
+handle_lsinfo_absolute(Response &r, const std::string_view uri)
 {
 	PrintTagHandler h(r);
 	if (!tag_stream_scan(uri, h)) {
@@ -150,7 +150,7 @@ handle_lsinfo_absolute(Response &r, const char *uri)
 }
 
 static CommandResult
-handle_lsinfo_relative(Client &client, Response &r, const char *uri)
+handle_lsinfo_relative(Client &client, Response &r, const std::string_view uri)
 {
 #ifdef ENABLE_DATABASE
 	if (CommandResult result = handle_lsinfo2(client, uri, r);
@@ -178,7 +178,7 @@ handle_lsinfo_relative(Client &client, Response &r, const char *uri)
 
 static CommandResult
 handle_lsinfo_path(Client &, Response &r,
-		   const char *path_utf8, Path path_fs)
+		   const std::string_view path_utf8, Path path_fs)
 {
 	DetachedSong song(path_utf8);
 	if (!song.LoadFile(path_fs)) {

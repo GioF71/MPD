@@ -3,6 +3,7 @@ gtest_dep = dependency('gtest', main: true,
                        fallback: ['gtest', 'gtest_main_dep'])
 
 subdir('util')
+subdir('uri')
 subdir('net')
 subdir('time')
 subdir('tag')
@@ -33,6 +34,20 @@ test(
 )
 
 test(
+  'TestBufferingInputStream',
+  executable(
+    'TestBufferingInputStream',
+    'TestBufferingInputStream.cxx',
+    include_directories: inc,
+    dependencies: [
+      input_glue_dep,
+      gtest_dep,
+    ],
+  ),
+  protocol: 'gtest',
+)
+
+test(
   'test_protocol',
   executable(
     'test_protocol',
@@ -48,14 +63,29 @@ test(
 )
 
 test(
-  'test_queue_priority',
+  'TestQueue',
   executable(
-    'test_queue_priority',
+    'TestQueue',
     'test_queue_priority.cxx',
+    'TestIdTable.cxx',
     '../src/queue/Queue.cxx',
     include_directories: inc,
     dependencies: [
       util_dep,
+      gtest_dep,
+    ],
+  ),
+  protocol: 'gtest',
+)
+
+test(
+  'TestBufferedReader',
+  executable(
+    'TestBufferedReader',
+    'TestBufferedReader.cxx',
+    include_directories: inc,
+    dependencies: [
+      io_dep,
       gtest_dep,
     ],
   ),
@@ -263,6 +293,25 @@ if enable_database
       db_plugins_dep,
       zlib_dep,
     ],
+  )
+
+  test(
+    'TestDatabaseLoad',
+    executable(
+      'TestDatabaseLoad',
+      'TestDatabaseLoad.cxx',
+      '../src/db/PlaylistVector.cxx',
+      '../src/SongSave.cxx',
+      '../src/TagSave.cxx',
+      include_directories: inc,
+      dependencies: [
+        fmt_dep,
+        pcm_basic_dep,
+        song_dep,
+        db_plugins_dep,
+        gtest_dep,
+      ],
+    ),
   )
 
   test(
@@ -516,6 +565,7 @@ test(
     'test_pcm_mix.cxx',
     'test_pcm_interleave.cxx',
     'test_pcm_export.cxx',
+    'test_pcm_resampler.cxx',
     include_directories: inc,
     dependencies: [
       pcm_dep,
@@ -610,6 +660,23 @@ if need_encoder
       encoder_glue_dep,
     ],
   )
+
+  if libogg_dep.found()
+    test(
+      'TestOggEncoder',
+      executable(
+        'TestOggEncoder',
+        'TestOggEncoder.cxx',
+        include_directories: inc,
+        dependencies: [
+          encoder_glue_dep,
+          libogg_dep,
+          gtest_dep,
+        ],
+      ),
+      protocol: 'gtest',
+    )
+  endif
 endif
   
 #

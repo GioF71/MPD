@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#ifndef MPD_SONG_LOADER_HXX
-#define MPD_SONG_LOADER_HXX
+#pragma once
 
 #include "config.h"
 
 #include <cstddef>
+#include <string_view>
 
 class IClient;
 class Database;
@@ -55,15 +55,10 @@ public:
 	/**
 	 * Throws #std::runtime_error on error.
 	 */
-	[[gnu::nonnull]]
-	DetachedSong LoadSong(const char *uri_utf8) const;
+	DetachedSong LoadSong(std::string_view uri_utf8) const;
 
 private:
-	[[gnu::nonnull]]
-	DetachedSong LoadFromDatabase(const char *uri) const;
+	DetachedSong LoadFromDatabase(std::string_view uri) const;
 
-	[[gnu::nonnull]]
-	DetachedSong LoadFile(const char *path_utf8, Path path_fs) const;
+	DetachedSong LoadFile(std::string_view path_utf8, Path path_fs) const;
 };
-
-#endif

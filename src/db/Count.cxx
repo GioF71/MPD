@@ -44,7 +44,7 @@ Print(Response &r, TagType group, const TagCountMap &m) noexcept
 	assert(unsigned(group) < TAG_NUM_OF_ITEM_TYPES);
 
 	for (const auto &[tag, stats] : m) {
-		tag_print(r, group, tag.c_str());
+		tag_print(r, group, tag);
 		PrintSearchStats(r, stats);
 	}
 }
@@ -78,7 +78,7 @@ GroupCountVisitor(TagCountMap &map, TagType group,
 }
 
 void
-PrintSongCount(Response &r, const Partition &partition, const char *name,
+PrintSongCount(Response &r, const Partition &partition, const std::string_view name,
 	       const SongFilter *filter,
 	       TagType group)
 {

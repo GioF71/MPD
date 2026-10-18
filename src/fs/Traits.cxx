@@ -3,9 +3,11 @@
 
 #include "Traits.hxx"
 #include "util/StringCompare.hxx"
-#include "util/UriExtract.hxx"
+#include "uri/Extract.hxx"
 
 #include <string.h>
+
+using std::string_view_literals::operator""sv;
 
 template<typename Traits>
 typename Traits::string
@@ -45,6 +47,16 @@ GetBasePathImpl(typename Traits::const_pointer p) noexcept
 	auto sep = Traits::FindLastSeparator(p);
 	return sep != nullptr
 		? sep + 1
+		: p;
+}
+
+template<typename Traits>
+typename Traits::string_view
+GetBasePathImpl(typename Traits::string_view p) noexcept
+{
+	auto sep = Traits::FindLastSeparator(p);
+	return sep != nullptr
+		? typename Traits::string_view{sep + 1, p.data() + p.size()}
 		: p;
 }
 
@@ -92,6 +104,16 @@ RelativePathImpl(typename Traits::string_view base,
 {
 	assert(other != nullptr);
 
+	if (base.empty()) {
+		/* special case: if the base is empty, only a relative
+		   "other" matches */
+
+		if (Traits::IsAbsolute(other))
+			return nullptr;
+
+		return other;
+	}
+
 	other = StringAfterPrefix(other, base);
 	if (other == nullptr)
 		/* mismatch */
@@ -123,6 +145,16 @@ typename Traits::string_view
 RelativePathImpl(typename Traits::string_view base,
 		 typename Traits::string_view other) noexcept
 {
+	if (base.empty()) {
+		/* special case: if the base is empty, only a relative
+		   "other" matches */
+
+		if (Traits::IsAbsolute(other))
+			return {};
+
+		return other;
+	}
+
 	if (!SkipPrefix(other, base))
 		/* mismatch */
 		return {};
@@ -155,6 +187,12 @@ PathTraitsFS::Build(string_view a, string_view b) noexcept
 
 PathTraitsFS::const_pointer
 PathTraitsFS::GetBase(PathTraitsFS::const_pointer p) noexcept
+{
+	return GetBasePathImpl<PathTraitsFS>(p);
+}
+
+PathTraitsFS::string_view
+PathTraitsFS::GetBase(string_view p) noexcept
 {
 	return GetBasePathImpl<PathTraitsFS>(p);
 }
@@ -204,13 +242,38 @@ PathTraitsUTF8::Build(string_view a, string_view b) noexcept
 }
 
 bool
-PathTraitsUTF8::IsAbsoluteOrHasScheme(const_pointer p) noexcept
+PathTraitsUTF8::IsAbsoluteOrHasScheme(string_view p) noexcept
 {
-	return IsAbsolute(p) || uri_has_scheme(p);
+	return IsAbsolute(p) || UriHasScheme(p);
+}
+
+bool
+PathTraitsUTF8::IsValidFilename(const_pointer name) noexcept
+{
+#if !CLANG_CHECK_VERSION(3,6)
+	/* disabled on clang due to -Wtautological-pointer-compare */
+	assert(name != nullptr);
+#endif
+
+	return !StringIsEmpty(name) && !IsSpecialFilename(name) &&
+		StringFind(name, '/') == nullptr;
+}
+
+bool
+PathTraitsUTF8::IsValidFilename(string_view name) noexcept
+{
+	return !name.empty() && !IsSpecialFilename(name) &&
+		name.find_first_of("/\0"sv) == name.npos;
 }
 
 PathTraitsUTF8::const_pointer
 PathTraitsUTF8::GetBase(const_pointer p) noexcept
+{
+	return GetBasePathImpl<PathTraitsUTF8>(p);
+}
+
+PathTraitsUTF8::string_view
+PathTraitsUTF8::GetBase(string_view p) noexcept
 {
 	return GetBasePathImpl<PathTraitsUTF8>(p);
 }

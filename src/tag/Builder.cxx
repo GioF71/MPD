@@ -4,9 +4,10 @@
 #include "Builder.hxx"
 #include "Settings.hxx"
 #include "Pool.hxx"
-#include "FixString.hxx"
 #include "Tag.hxx"
+#include "protocol/FixString.hxx"
 #include "util/AllocatedArray.hxx"
+#include "util/UTF8.hxx"
 
 #include <algorithm>
 #include <array>
@@ -119,6 +120,7 @@ TagBuilder::Commit(Tag &tag) noexcept
 	   vector::clear() call is important to detach them from this
 	   object */
 	const unsigned n_items = items.size();
+	assert(n_items <= MAX_ITEMS);
 	tag.num_items = n_items;
 	tag.items = new TagItem *[n_items];
 	std::copy_n(items.begin(), n_items, tag.items);
@@ -171,7 +173,7 @@ TagBuilder::Complement(const Tag &other) noexcept
 		items.reserve(items.size() + n);
 
 		const std::lock_guard protect{tag_pool_lock};
-		for (std::size_t i = 0; i != n; ++i) {
+		for (std::size_t i = 0; i != n && items.size() < MAX_ITEMS; ++i) {
 			TagItem *item = other.items[i];
 			if (!present[item->type])
 				items.push_back(tag_pool_dup_item(item));
@@ -182,6 +184,9 @@ TagBuilder::Complement(const Tag &other) noexcept
 void
 TagBuilder::AddItemUnchecked(TagType type, std::string_view value) noexcept
 {
+	if (items.size() >= MAX_ITEMS)
+		return;
+
 	TagItem *i;
 
 	{
@@ -197,7 +202,14 @@ TagBuilder::AddItemInternal(TagType type, std::string_view value) noexcept
 {
 	assert(!value.empty());
 
-	auto f = FixTagString(value);
+	if (value.size() > MAX_VALUE_LENGTH) {
+		/* don't split a UTF-8 sequence */
+		value = StripIncompleteUTF8(value.substr(0, MAX_VALUE_LENGTH));
+		if (value.empty())
+			return;
+	}
+
+	auto f = FixStringUTF8(value);
 	if (f != nullptr)
 		value = { f.data(), f.size() };
 

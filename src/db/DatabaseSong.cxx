@@ -6,9 +6,9 @@
 #include "song/DetachedSong.hxx"
 #include "song/LightSong.hxx"
 #include "storage/StorageInterface.hxx"
+#include "uri/Extract.hxx"
+#include "uri/Relative.hxx"
 #include "util/ScopeExit.hxx"
-#include "util/UriExtract.hxx"
-#include "util/UriRelative.hxx"
 
 #include <cassert>
 
@@ -22,7 +22,7 @@ DatabaseDetachSong(const Storage *storage, const LightSong &song) noexcept
 		if (!detached.HasRealURI()) {
 			const auto uri = song.GetURI();
 			detached.SetRealURI(storage->MapUTF8(uri));
-		} else if (uri_is_relative_path(detached.GetRealURI())) {
+		} else if (UriIsRelativePath(detached.GetRealURI())) {
 			/* if the "RealURI" is relative, translate it
 			   using the song's "URI" attribute, because
 			   it's assumed to be relative to it */
@@ -37,7 +37,7 @@ DatabaseDetachSong(const Storage *storage, const LightSong &song) noexcept
 }
 
 DetachedSong
-DatabaseDetachSong(const Database &db, const Storage *storage, const char *uri)
+DatabaseDetachSong(const Database &db, const Storage *storage, std::string_view uri)
 {
 	const LightSong *tmp = db.GetSong(uri);
 	assert(tmp != nullptr);

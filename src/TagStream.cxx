@@ -10,7 +10,7 @@
 #include "decoder/DecoderPlugin.hxx"
 #include "input/InputStream.hxx"
 #include "thread/Mutex.hxx"
-#include "util/UriExtract.hxx"
+#include "uri/Extract.hxx"
 
 #include <cassert>
 
@@ -31,7 +31,7 @@ tag_stream_scan(InputStream &is, TagHandler &handler)
 {
 	assert(is.IsReady());
 
-	const auto suffix = uri_get_suffix(is.GetURI());
+	const auto suffix = UriGetSuffix(is.GetURI());
 	const char *full_mime = is.GetMimeType();
 
 	if (suffix.empty() && full_mime == nullptr)
@@ -58,7 +58,7 @@ tag_stream_scan(InputStream &is, TagHandler &handler)
 }
 
 bool
-tag_stream_scan(const char *uri, TagHandler &handler)
+tag_stream_scan(std::string_view uri, TagHandler &handler)
 {
 	Mutex mutex;
 
@@ -84,7 +84,7 @@ tag_stream_scan(InputStream &is, TagBuilder &builder,
 }
 
 bool
-tag_stream_scan(const char *uri, TagBuilder &builder,
+tag_stream_scan(std::string_view uri, TagBuilder &builder,
 		AudioFormat *audio_format)
 {
 	Mutex mutex;

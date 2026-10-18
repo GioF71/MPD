@@ -62,6 +62,15 @@ StringAfterPrefix(const char *haystack, std::string_view needle) noexcept
 		: nullptr;
 }
 
+[[gnu::pure]]
+static inline std::string_view
+StringAfterPrefix(std::string_view haystack, std::string_view needle) noexcept
+{
+	return haystack.starts_with(needle)
+		? haystack.substr(needle.size())
+		: std::string_view{};
+}
+
 [[gnu::pure]] [[gnu::nonnull]]
 static inline bool
 StringStartsWithIgnoreCase(const char *haystack, std::string_view needle) noexcept
@@ -139,6 +148,17 @@ RemoveSuffix(std::basic_string_view<T> &haystack,
 	bool match = haystack.ends_with(needle);
 	if (match)
 		haystack.remove_suffix(needle.size());
+	return match;
+}
+
+template<typename T>
+constexpr bool
+SkipPrefixIgnoreCase(const T *&haystack,
+		     std::basic_string_view<T> needle) noexcept
+{
+	bool match = StringStartsWithIgnoreCase(haystack, needle);
+	if (match)
+		haystack += needle.size();
 	return match;
 }
 

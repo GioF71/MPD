@@ -21,7 +21,6 @@
 #include "event/Call.hxx"
 #include "event/InjectEvent.hxx"
 #include "event/CoarseTimerEvent.hxx"
-#include "util/ASCII.hxx"
 #include "util/StringCompare.hxx"
 
 extern "C" {
@@ -70,19 +69,23 @@ class NfsStorage final
 	std::exception_ptr last_exception;
 
 public:
-	NfsStorage(const char *_url, NfsConnection &_connection)
+	NfsStorage(std::string_view _url, NfsConnection &_connection)
 		:url(_url),
 		 base(fmt::format("nfs://{}{}"sv, _connection.GetServer(), _connection.GetExportName())),
 		 connection(&_connection),
 		 defer_connect(_connection.GetEventLoop(), BIND_THIS_METHOD(OnDeferredConnect)),
 		 reconnect_timer(_connection.GetEventLoop(), BIND_THIS_METHOD(OnReconnectTimer))
 	{
-		BlockingCall(GetEventLoop(), [this](){
-			connection->AddLease(*this);
-		});
+		assert(GetEventLoop().IsInside());
+
+		connection->AddLease(*this);
+
+		nfs_add_base(this, _connection.GetServer(),
+			     _connection.GetExportName());
 	}
 
 	~NfsStorage() override {
+		nfs_remove_base(this);
 		BlockingCall(GetEventLoop(), [this](){ Disconnect(); });
 		nfs_finish();
 	}
@@ -321,13 +324,6 @@ NfsStorage::GetInfo(std::string_view uri_utf8, bool follow)
 	return operation.GetInfo();
 }
 
-[[gnu::pure]]
-static bool
-SkipNameFS(PathTraitsFS::const_pointer name) noexcept
-{
-	return PathTraitsFS::IsSpecialFilename(name);
-}
-
 static void
 Copy(StorageFileInfo &info, const struct nfsdirent &ent)
 {
@@ -390,17 +386,17 @@ NfsListDirectoryOperation::CollectEntries(struct nfsdir *dir)
 	std::size_t n = 0;
 	const struct nfsdirent *ent;
 	while ((ent = connection.ReadDirectory(dir)) != nullptr) {
+		if (!PathTraitsUTF8::IsValidFilename(ent->name))
+			continue;
+
 #ifdef _WIN32
 		/* assume UTF-8 when accessing NFS from Windows */
-		const auto name_fs = AllocatedPath::FromUTF8Throw(ent->name);
+		const auto name_fs = AllocatedPath::FromUTF8(ent->name);
 		if (name_fs.IsNull())
 			continue;
 #else
 		const Path name_fs = Path::FromFS(ent->name);
 #endif
-		if (SkipNameFS(name_fs.c_str()))
-			continue;
-
 		try {
 			entries.emplace_front(name_fs.ToUTF8Throw());
 			Copy(entries.front().info, *ent);
@@ -429,22 +425,36 @@ NfsStorage::OpenDirectory(std::string_view uri_utf8)
 }
 
 static std::unique_ptr<Storage>
-CreateNfsStorageURI(EventLoop &event_loop, const char *base)
+_CreateNfsStorageURI(EventLoop &event_loop, std::string_view base)
 {
-	if (!StringStartsWithCaseASCII(base, "nfs://"sv))
-		return nullptr;
+	assert(StringStartsWithIgnoreCase(base, "nfs://"sv));
 
 	nfs_init(event_loop);
 
 	try {
-		auto &connection = nfs_make_connection(base);
-		nfs_set_base(connection.GetServer(), connection.GetExportName());
+		auto &connection = nfs_make_connection(std::string{base}.c_str());
 
 		return std::make_unique<NfsStorage>(base, connection);
 	} catch (...) {
 		nfs_finish();
 		throw;
 	}
+}
+
+static std::unique_ptr<Storage>
+CreateNfsStorageURI(EventLoop &event_loop, std::string_view base)
+{
+	if (!StringStartsWithIgnoreCase(base, "nfs://"sv))
+		return nullptr;
+
+	std::unique_ptr<Storage> result;
+
+	BlockingCall(event_loop, [&result, &event_loop, base]{
+		result = _CreateNfsStorageURI(event_loop, base);
+	});
+
+	assert(result);
+	return result;
 }
 
 static constexpr const char *nfs_prefixes[] = { "nfs://", nullptr };

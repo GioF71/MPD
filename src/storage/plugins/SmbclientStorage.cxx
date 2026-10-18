@@ -53,7 +53,7 @@ class SmbclientStorage final : public Storage {
 	SmbclientContext ctx = SmbclientContext::New();
 
 public:
-	explicit SmbclientStorage(const char *_base)
+	explicit SmbclientStorage(std::string_view _base) noexcept
 		:base(_base) {}
 
 	/* virtual methods from class Storage */
@@ -142,13 +142,6 @@ SmbclientStorage::OpenDirectory(std::string_view uri_utf8)
 							  handle);
 }
 
-[[gnu::pure]]
-static bool
-SkipNameFS(PathTraitsFS::const_pointer name) noexcept
-{
-	return PathTraitsFS::IsSpecialFilename(name);
-}
-
 SmbclientDirectoryReader::~SmbclientDirectoryReader()
 {
 	const std::lock_guard lock{storage.mutex};
@@ -162,7 +155,8 @@ SmbclientDirectoryReader::Read() noexcept
 
 	while (auto e = storage.ctx.ReadDirectory(handle)) {
 		name = e->name;
-		if (!SkipNameFS(name))
+
+		if (PathTraitsUTF8::IsValidFilename(name))
 			return name;
 	}
 
@@ -177,7 +171,7 @@ SmbclientDirectoryReader::GetInfo([[maybe_unused]] bool follow)
 }
 
 static std::unique_ptr<Storage>
-CreateSmbclientStorageURI([[maybe_unused]] EventLoop &event_loop, const char *base)
+CreateSmbclientStorageURI([[maybe_unused]] EventLoop &event_loop, std::string_view base)
 {
 	SmbclientInit();
 

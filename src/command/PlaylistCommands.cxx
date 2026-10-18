@@ -27,8 +27,8 @@
 #include "Mapper.hxx"
 #include "fs/AllocatedPath.hxx"
 #include "time/ChronoUtil.hxx"
+#include "uri/Extract.hxx"
 #include "util/Exception.hxx"
-#include "util/UriExtract.hxx"
 #include "LocateUri.hxx"
 
 #include <fmt/format.h>
@@ -272,7 +272,7 @@ handle_playlistclear([[maybe_unused]] Client &client,
 
 static CommandResult
 handle_playlistadd_position(Client &client, const char *playlist_name,
-			    const char *uri, unsigned position,
+			    const std::string_view uri, unsigned position,
 			    Response &r)
 {
 	PlaylistFileEditor editor{
@@ -285,8 +285,9 @@ handle_playlistadd_position(Client &client, const char *playlist_name,
 		return CommandResult::ERROR;
 	}
 
-	if (uri_has_scheme(uri)) {
-		editor.Insert(position, uri);
+	if (UriHasScheme(uri)) {
+		const SongLoader loader{client};
+		editor.Insert(position, loader.LoadSong(uri));
 	} else {
 #ifdef ENABLE_DATABASE
 		const DatabaseSelection selection(uri, true, nullptr);
@@ -319,7 +320,7 @@ handle_playlistadd(Client &client, Request args, [[maybe_unused]] Response &r)
 		return handle_playlistadd_position(client, playlist, uri,
 						   args.ParseUnsigned(2), r);
 
-	if (uri_has_scheme(uri)) {
+	if (UriHasScheme(uri)) {
 		const SongLoader loader(client);
 		spl_append_uri(playlist, loader, uri);
 	} else {

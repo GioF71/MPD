@@ -6,19 +6,25 @@
 #include "Device.hxx"
 #include "Log.hxx"
 #include "Error.hxx"
+#include "lib/curl/AsyncRequest.hxx"
 #include "lib/curl/Global.hxx"
 #include "lib/curl/Handler.hxx"
 #include "lib/curl/HttpStatusError.hxx"
-#include "lib/curl/Request.hxx"
 #include "event/Call.hxx"
 #include "event/InjectEvent.hxx"
+#include "util/ByteSizes.hxx"
 #include "util/DeleteDisposer.hxx"
 #include "util/ScopeExit.hxx"
 #include "util/SpanCast.hxx"
+#include "util/StringCompare.hxx"
 
 #include <upnptools.h>
 
+#include <stdexcept>
+
 #include <stdlib.h>
+
+using std::string_view_literals::operator""sv;
 
 class UPnPDeviceDirectory::ContentDirectoryDescriptor {
 public:
@@ -49,7 +55,7 @@ class UPnPDeviceDirectory::Downloader final
 	const std::string url;
 	const std::chrono::steady_clock::duration expires;
 
-	CurlRequest request;
+	Curl::AsyncRequest request;
 
 	std::string data;
 
@@ -79,6 +85,14 @@ private:
 	void OnError(std::exception_ptr e) noexcept override;
 };
 
+/**
+ * Device descriptions are small XML documents; this limit protects
+ * against (malicious) servers sending endless responses.
+ */
+static constexpr std::size_t MAX_DEVICE_DESCRIPTION_SIZE = 256_KiB;
+
+static constexpr std::chrono::seconds DEVICE_DESCRIPTION_TIMEOUT{30};
+
 UPnPDeviceDirectory::Downloader::Downloader(UPnPDeviceDirectory &_parent,
 					    const UpnpDiscovery &disco)
 	:defer_start_event(_parent.GetEventLoop(),
@@ -89,6 +103,15 @@ UPnPDeviceDirectory::Downloader::Downloader(UPnPDeviceDirectory &_parent,
 	 expires(std::chrono::seconds(UpnpDiscovery_get_Expires(&disco))),
 	 request(*parent.curl, url.c_str(), *this)
 {
+	/* the URL comes from a SSDP packet which can be sent by any
+	   LAN host; don't let it make us use other protocols (e.g.
+	   "file://" or "gopher://") */
+	if (!StringStartsWithIgnoreCase(url, "http://"sv) &&
+	    !StringStartsWithIgnoreCase(url, "https://"sv))
+		throw std::runtime_error{"Unsupported UPnP device description URL"};
+
+	request.GetEasy().SetTimeout(DEVICE_DESCRIPTION_TIMEOUT);
+
 	const std::lock_guard protect{parent.mutex};
 	parent.downloaders.push_back(*this);
 }
@@ -113,6 +136,9 @@ UPnPDeviceDirectory::Downloader::OnHeaders(unsigned status,
 void
 UPnPDeviceDirectory::Downloader::OnData(std::span<const std::byte> src)
 {
+	if (data.size() + src.size() > MAX_DEVICE_DESCRIPTION_SIZE)
+		throw std::runtime_error{"UPnP device description is too large"};
+
 	data.append(ToStringView(src));
 }
 
@@ -282,8 +308,13 @@ UPnPDeviceDirectory::ExpireDevices() noexcept
 		return expired;
 	});
 
-	if (didsomething)
-		Search();
+	if (didsomething) {
+		try {
+			Search();
+		} catch (...) {
+			LogError(std::current_exception());
+		}
+	}
 }
 
 UPnPDeviceDirectory::UPnPDeviceDirectory(EventLoop &event_loop,

@@ -5,6 +5,7 @@
 #include "song/DetachedSong.hxx"
 #include "db/plugins/simple/Song.hxx"
 #include "db/plugins/simple/Directory.hxx"
+#include "db/DatabaseLock.hxx"
 #include "storage/StorageInterface.hxx"
 #include "storage/FileInfo.hxx"
 #include "input/InputStream.hxx"
@@ -17,7 +18,7 @@
 #include "tag/Builder.hxx"
 #include "TagFile.hxx"
 #include "TagStream.hxx"
-#include "util/UriExtract.hxx"
+#include "uri/Extract.hxx"
 
 #ifdef ENABLE_ARCHIVE
 #include "TagArchive.hxx"
@@ -41,7 +42,7 @@ SongPtr
 Song::LoadFile(Storage &storage, std::string_view path_utf8,
 	       const StorageFileInfo &info, Directory &parent)
 {
-	assert(!uri_has_scheme(path_utf8));
+	assert(!UriHasScheme(path_utf8));
 	assert(VerifyRelativePathUTF8(path_utf8));
 
 	auto song = std::make_unique<Song>(path_utf8, parent);
@@ -84,6 +85,9 @@ Song::UpdateFile(Storage &storage, const StorageFileInfo &info)
 		return false;
 	}
 
+	/* this Song may already be linked in the database, and
+	   other threads may be reading it */
+	const ScopeDatabaseLock protect;
 	mtime = info.mtime;
 	audio_format = new_audio_format;
 	tag_builder.Commit(tag);
@@ -96,7 +100,7 @@ SongPtr
 Song::LoadFromArchive(ArchiveFile &archive, std::string_view name_utf8,
 		      Directory &parent) noexcept
 {
-	assert(!uri_has_scheme(name_utf8));
+	assert(!UriHasScheme(name_utf8));
 	assert(VerifyRelativePathUTF8(name_utf8));
 
 	auto song = std::make_unique<Song>(name_utf8, parent);
@@ -125,6 +129,9 @@ Song::UpdateFileInArchive(ArchiveFile &archive) noexcept
 	if (!tag_archive_scan(archive, path_utf8.c_str(), tag_builder))
 		return false;
 
+	/* this Song may already be linked in the database, and
+	   other threads may be reading it */
+	const ScopeDatabaseLock protect;
 	tag_builder.Commit(tag);
 	return true;
 }
@@ -170,7 +177,7 @@ DetachedSong::Update()
 		auto new_audio_format = AudioFormat::Undefined();
 
 		try {
-			if (!tag_stream_scan(uri.c_str(), tag_builder,
+			if (!tag_stream_scan(uri, tag_builder,
 					     &new_audio_format))
 				return false;
 		} catch (...) {

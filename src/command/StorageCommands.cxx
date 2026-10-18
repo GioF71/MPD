@@ -5,7 +5,6 @@
 #include "StorageCommands.hxx"
 #include "Request.hxx"
 #include "time/ChronoUtil.hxx"
-#include "util/UriUtil.hxx"
 #include "fs/Traits.hxx"
 #include "client/Client.hxx"
 #include "client/Response.hxx"
@@ -18,10 +17,13 @@
 #include "TimePrint.hxx"
 #include "protocol/IdleFlags.hxx"
 #include "protocol/Verify.hxx"
+#include "uri/Util.hxx"
 
 #include <fmt/format.h>
 
 #include <memory>
+
+using std::string_view_literals::operator""sv;
 
 static void
 handle_listfiles_storage(Response &r, StorageDirectoryReader &reader)
@@ -61,7 +63,7 @@ handle_listfiles_storage(Response &r, StorageDirectoryReader &reader)
 }
 
 CommandResult
-handle_listfiles_storage(Response &r, Storage &storage, const char *uri)
+handle_listfiles_storage(Response &r, Storage &storage, std::string_view uri)
 {
 	std::unique_ptr<StorageDirectoryReader> reader(storage.OpenDirectory(uri));
 	handle_listfiles_storage(r, *reader);
@@ -69,7 +71,7 @@ handle_listfiles_storage(Response &r, Storage &storage, const char *uri)
 }
 
 CommandResult
-handle_listfiles_storage(Client &client, Response &r, const char *uri)
+handle_listfiles_storage(Client &client, Response &r, std::string_view uri)
 {
 	auto &event_loop = client.GetInstance().io_thread.GetEventLoop();
 	std::unique_ptr<Storage> storage(CreateStorageURI(event_loop, uri));
@@ -78,7 +80,7 @@ handle_listfiles_storage(Client &client, Response &r, const char *uri)
 		return CommandResult::ERROR;
 	}
 
-	return handle_listfiles_storage(r, *storage, "");
+	return handle_listfiles_storage(r, *storage, ""sv);
 }
 
 static void
@@ -99,7 +101,7 @@ print_storage_uri(Client &client, Response &r, const Storage &storage)
 	} else {
 		/* hide username/passwords from client */
 
-		std::string allocated = uri_remove_auth(uri.c_str());
+		std::string allocated = uri_remove_auth(uri);
 		if (!allocated.empty())
 			uri = std::move(allocated);
 	}
@@ -145,12 +147,7 @@ handle_mount(Client &client, Request args, Response &r)
 	const char *const local_uri = args[0];
 	const char *const remote_uri = args[1];
 
-	if (*local_uri == 0) {
-		r.Error(ACK_ERROR_ARG, "Bad mount point");
-		return CommandResult::ERROR;
-	}
-
-	if (std::strchr(local_uri, '/') != nullptr) {
+	if (!PathTraitsUTF8::IsValidFilename(local_uri)) {
 		/* allow only top-level mounts for now */
 		/* TODO: eliminate this limitation after ensuring that
 		   UpdateQueue::Erase() really gets called for every

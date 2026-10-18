@@ -2,17 +2,17 @@
 // Copyright CM4all GmbH
 // author: Max Kellermann <max.kellermann@ionos.com>
 
-#ifndef ODBUS_WATCH_HXX
-#define ODBUS_WATCH_HXX
+#pragma once
 
 #include "Connection.hxx"
-#include "event/SocketEvent.hxx"
 #include "event/DeferEvent.hxx"
 
-#include <dbus/dbus.h>
-
+#include <cstdint>
 #include <map>
 
+typedef uint32_t dbus_bool_t;
+struct DBusWatch;
+struct DBusTimeout;
 class EventLoop;
 
 namespace ODBus {
@@ -30,32 +30,17 @@ class WatchManager {
 
 	Connection connection;
 
-	class Watch {
-		WatchManager &parent;
-		DBusWatch &watch;
-		SocketEvent event;
-
-	public:
-		Watch(EventLoop &event_loop, WatchManager &_parent,
-		      DBusWatch &_watch) noexcept;
-
-		void Toggled() noexcept;
-
-	private:
-		void OnSocketReady(unsigned events) noexcept;
-	};
-
+	class Watch;
 	std::map<DBusWatch *, Watch> watches;
+
+	class Timeout;
+	std::map<DBusTimeout *, Timeout> timeouts;
 
 	DeferEvent defer_dispatch;
 
 public:
 	WatchManager(EventLoop &event_loop,
-		     WatchManagerObserver &_observer) noexcept
-		:observer(_observer),
-		 defer_dispatch(event_loop, BIND_THIS_METHOD(Dispatch))
-	{
-	}
+		     WatchManagerObserver &_observer) noexcept;
 
 	template<typename C>
 	WatchManager(EventLoop &event_loop, WatchManagerObserver &_observer,
@@ -65,9 +50,7 @@ public:
 		SetConnection(std::forward<C>(_connection));
 	}
 
-	~WatchManager() noexcept {
-		Shutdown();
-	}
+	~WatchManager() noexcept;
 
 	WatchManager(const WatchManager &) = delete;
 	WatchManager &operator=(const WatchManager &) = delete;
@@ -89,15 +72,12 @@ public:
 		connection = std::forward<C>(_connection);
 
 		if (connection)
-			dbus_connection_set_watch_functions(connection,
-							    AddFunction,
-							    RemoveFunction,
-							    ToggledFunction,
-							    (void *)this,
-							    nullptr);
+			SetupConnection();
 	}
 
 private:
+	void SetupConnection() noexcept;
+
 	void ScheduleDispatch() noexcept {
 		defer_dispatch.Schedule();
 	}
@@ -122,8 +102,28 @@ private:
 		auto &wm = *(WatchManager *)data;
 		wm.Toggled(watch);
 	}
+
+	bool AddTimeout(DBusTimeout *timeout) noexcept;
+	void RemoveTimeout(DBusTimeout *timeout) noexcept;
+	void ToggledTimeout(DBusTimeout *timeout) noexcept;
+
+	static dbus_bool_t AddTimeoutFunction(DBusTimeout *timeout,
+					      void *data) noexcept {
+		auto &wm = *(WatchManager *)data;
+		return wm.AddTimeout(timeout);
+	}
+
+	static void RemoveTimeoutFunction(DBusTimeout *timeout,
+					  void *data) noexcept {
+		auto &wm = *(WatchManager *)data;
+		wm.RemoveTimeout(timeout);
+	}
+
+	static void TimeoutToggledFunction(DBusTimeout *timeout,
+					   void *data) noexcept {
+		auto &wm = *(WatchManager *)data;
+		wm.ToggledTimeout(timeout);
+	}
 };
 
 } /* namespace ODBus */
-
-#endif

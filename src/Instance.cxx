@@ -12,12 +12,13 @@
 
 #ifdef ENABLE_CURL
 #include "RemoteTagCache.hxx"
-#include "util/UriExtract.hxx"
+#include "uri/Extract.hxx"
 #endif
 
 #ifdef ENABLE_DATABASE
 #include "db/DatabaseError.hxx"
 #include "db/Interface.hxx"
+#include "db/DatabasePlugin.hxx"
 #include "db/update/Service.hxx"
 #include "storage/StorageInterface.hxx"
 
@@ -131,7 +132,10 @@ Instance::OnDatabaseModified() noexcept
 		partition.DatabaseModified(*database);
 
 #ifdef ENABLE_SQLITE
-	if (sticker_database)
+	if (sticker_database &&
+	    /* the StickerCleanupService accesses the database
+	       from its own thread */
+	    !database->GetPlugin().IsMainThreadOnly())
 		StartStickerCleanup();
 #endif
 }
@@ -176,9 +180,9 @@ Instance::LostNeighbor([[maybe_unused]] const NeighborInfo &info) noexcept
 #ifdef ENABLE_CURL
 
 void
-Instance::LookupRemoteTag(const char *uri) noexcept
+Instance::LookupRemoteTag(const std::string_view uri) noexcept
 {
-	if (!uri_has_scheme(uri))
+	if (!UriHasScheme(uri))
 		return;
 
 	if (!remote_tag_cache)
@@ -189,7 +193,7 @@ Instance::LookupRemoteTag(const char *uri) noexcept
 }
 
 void
-Instance::OnRemoteTag(const char *uri, const Tag &tag) noexcept
+Instance::OnRemoteTag(const std::string_view uri, const Tag &tag) noexcept
 {
 	if (!tag.IsDefined())
 		/* boring */

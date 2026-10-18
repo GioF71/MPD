@@ -133,7 +133,7 @@ struct PathTraitsFS {
 	[[gnu::pure]]
 	static bool IsAbsolute(string_view p) noexcept {
 #ifdef _WIN32
-		if (IsDrive(p) && IsSeparator(p[2]))
+		if (p.size() >= 3 && IsDrive(p) && IsSeparator(p[2]))
 			return true;
 #endif
 		return !p.empty() && IsSeparator(p.front());
@@ -161,6 +161,9 @@ struct PathTraitsFS {
 	 */
 	[[gnu::pure]] [[gnu::nonnull]]
 	static const_pointer GetBase(const_pointer p) noexcept;
+
+	[[gnu::pure]]
+	static string_view GetBase(string_view p) noexcept;
 
 	/**
 	 * Determine the "parent" file name of the given native path.
@@ -229,7 +232,7 @@ struct PathTraitsUTF8 {
 		assert(p != nullptr);
 #endif
 
-		return std::strrchr(p, SEPARATOR);
+		return StringFindLast(p, SEPARATOR);
 	}
 
 	[[gnu::pure]]
@@ -286,7 +289,7 @@ struct PathTraitsUTF8 {
 	[[gnu::pure]]
 	static bool IsAbsolute(string_view p) noexcept {
 #ifdef _WIN32
-		if (IsDrive(p) && IsSeparator(p[2]))
+		if (p.size() >= 3 && IsDrive(p) && IsSeparator(p[2]))
 			return true;
 #endif
 		return !p.empty() && IsSeparator(p.front());
@@ -296,14 +299,38 @@ struct PathTraitsUTF8 {
 	 * Is this any kind of absolute URI? (Unlike IsAbsolute(),
 	 * this includes URIs/URLs with a scheme)
 	 */
-	[[gnu::pure]] [[gnu::nonnull]]
-	static bool IsAbsoluteOrHasScheme(const_pointer p) noexcept;
+	[[gnu::pure]]
+	static bool IsAbsoluteOrHasScheme(string_view p) noexcept;
 
 	[[gnu::pure]] [[gnu::nonnull]]
 	static bool IsSpecialFilename(const_pointer name) noexcept {
 		return (name[0] == '.' && name[1] == 0) ||
 			(name[0] == '.' && name[1] == '.' && name[2] == 0);
 	}
+
+	[[gnu::pure]]
+	static constexpr bool IsSpecialFilename(string_view name) noexcept {
+		using std::string_view_literals::operator""sv;
+		return name == "."sv || name == ".."sv;
+	}
+
+	/**
+	 * Is this a valid filename?  (Bare filename, not path.)
+	 *
+	 * This excludes empty strings, special file names such as "."
+	 * and "..", strings with forbidden separators such as slash.
+	 *
+	 * A "true" return value does not strictly imply that the
+	 * operating system would allow MPD to create a file with that
+	 * name; only that MPD allows this file name to be used
+	 * internally.  It may refer to remote files, and thus
+	 * reserved names such a "NUL" would be allowed on Windows.
+	 */
+	[[gnu::pure]] [[gnu::nonnull]]
+	static bool IsValidFilename(const_pointer name) noexcept;
+
+	[[gnu::pure]]
+	static bool IsValidFilename(string_view name) noexcept;
 
 	[[gnu::pure]] [[gnu::nonnull]]
 	static size_t GetLength(const_pointer p) noexcept {
@@ -321,6 +348,9 @@ struct PathTraitsUTF8 {
 	 */
 	[[gnu::pure]] [[gnu::nonnull]]
 	static const_pointer GetBase(const_pointer p) noexcept;
+
+	[[gnu::pure]]
+	static string_view GetBase(string_view p) noexcept;
 
 	/**
 	 * Determine the "parent" file name of the given UTF-8 path.

@@ -15,10 +15,7 @@ test(
     'TestStringStrip.cxx',
     'TestTemplateString.cxx',
     'TestTerminatedArray.cxx',
-    'TestUriExtract.cxx',
-    'TestUriQueryParser.cxx',
-    'TestUriRelative.cxx',
-    'TestUriUtil.cxx',
+    'TestUTF8.cxx',
     'test_byte_reverse.cxx',
     include_directories: inc,
     dependencies: [
