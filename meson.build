@@ -1,7 +1,7 @@
 project(
   'mpd',
   ['c', 'cpp'],
-  version: '0.24.17',
+  version: '0.24.18',
   meson_version: '>= 1.0',
   default_options: [
     'c_std=c11',
@@ -460,6 +460,7 @@ if not is_android
   ]
 else
   sources += [
+    'src/android/Bridge.cxx',
     'src/android/Context.cxx',
     'src/android/AudioManager.cxx',
     'src/android/Environment.cxx',
@@ -493,6 +494,7 @@ subdir('src/io/fs')
 subdir('src/io/uring')
 subdir('src/system')
 subdir('src/system/linux')
+subdir('src/system/windows')
 subdir('src/thread')
 subdir('src/net')
 subdir('src/event')

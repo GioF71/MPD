@@ -5,13 +5,12 @@
 #include "Glue.hxx"
 #include "Base.hxx"
 #include "Connection.hxx"
+#include "Context.hxx"
 #include "event/Call.hxx"
-#include "util/StringCompare.hxx"
 #include "util/Compiler.h" // for gcc_unreachable()
+#include "util/StringCompare.hxx"
 
 #include <nfsc/libnfs.h> // for struct nfs_stat_64
-
-#include <fmt/format.h>
 
 #include <cassert>
 #include <cstring>
@@ -23,33 +22,40 @@
 
 using std::string_view_literals::operator""sv;
 
+/**
+ * Check if the given "nfs://" URI is inside the export of a NFS
+ * storage (see nfs_add_base()).  Wrapper for nfs_check_base() which
+ * extracts from an absolute NFS file URI.
+ */
+static NfsCheckBaseResult
+CheckBase(const char *uri) noexcept
+{
+	uri = StringAfterPrefixIgnoreCase(uri, "nfs://"sv);
+	if (uri == nullptr)
+		return {};
+
+	const char *slash = std::strchr(uri, '/');
+	if (slash == nullptr)
+		return {};
+
+	const std::string_view server{uri, slash};
+	auto result = nfs_check_base(server, slash);
+	if (result.relative_path == nullptr || *result.relative_path != '/')
+		/* not inside a storage, or this is the export
+		   itself (not a file inside it) */
+		return {};
+
+	return result;
+}
+
 NfsFileReader::NfsFileReader() noexcept
 	:defer_open(nfs_get_event_loop(), BIND_THIS_METHOD(OnDeferredOpen))
 {
 }
 
-NfsFileReader::NfsFileReader(NfsConnection &_connection,
-			     std::string_view _path) noexcept
-	:state(State::DEFER),
-	 path(_path),
-	 connection(&_connection),
-	 defer_open(_connection.GetEventLoop(), BIND_THIS_METHOD(OnDeferredOpen))
-{
-	defer_open.Schedule();
-}
-
 NfsFileReader::~NfsFileReader() noexcept
 {
 	assert(state == State::INITIAL);
-}
-
-std::string
-NfsFileReader::GetAbsoluteUri() const noexcept
-{
-	return fmt::format("nfs://{}{}/{}"sv,
-			   connection != nullptr ? connection->GetServer() : server,
-			   connection != nullptr ? connection->GetExportName() : export_name,
-			   path);
 }
 
 void
@@ -109,30 +115,24 @@ NfsFileReader::Open(const char *uri)
 {
 	assert(state == State::INITIAL);
 
-	if (!SkipPrefixIgnoreCase(uri, "nfs://"sv))
-		throw std::runtime_error("Malformed nfs:// URI");
+	context = NfsContext{NfsContext::Create{}};
 
-	const char *slash = std::strchr(uri, '/');
-	if (slash == nullptr)
-		throw std::runtime_error("Malformed nfs:// URI");
+	if (const auto result = CheckBase(uri); result.relative_path != nullptr) {
+		/* this file is inside the export of a NFS storage:
+		   parse the storage's URL (with its arguments), so
+		   OnDeferredOpen() finds the storage's connection
+		   (or creates a new one with the same arguments);
+		   the path relative to the export is taken
+		   verbatim, i.e. it is not parsed as an URL */
+		nfs_url = context.ParseUrlDir(result.base_url.c_str());
+		assert(nfs_url->file == nullptr);
 
-	server = std::string(uri, slash);
-
-	uri = slash;
-
-	const char *new_path = nfs_check_base(server, uri);
-	if (new_path != nullptr) {
-		export_name.assign(uri, new_path);
-		if (*new_path == 0)
-			new_path = "/";
-		path = new_path;
+		path = result.relative_path;
 	} else {
-		slash = std::strrchr(uri + 1, '/');
-		if (slash == nullptr || slash[1] == 0)
-			throw std::runtime_error("Malformed nfs:// URI");
+		nfs_url = context.ParseUrlFull(uri);
+		assert(nfs_url->file != nullptr);
 
-		export_name.assign(uri, slash);
-		path = slash;
+		path = nfs_url->file;
 	}
 
 	/* the previous connection may have been destroyed after a
@@ -152,7 +152,13 @@ NfsFileReader::Read(uint64_t offset, size_t size)
 	assert(!read_buffer);
 	// TOOD read into caller-provided buffer
 	read_buffer = std::make_unique_for_overwrite<std::byte[]>(size);
-	connection->Read(fh, offset, {read_buffer.get(), size}, *this);
+
+	try {
+		connection->Read(fh, offset, {read_buffer.get(), size}, *this);
+	} catch (...) {
+		read_buffer.reset();
+		throw;
+	}
 #else
 	connection->Read(fh, offset, size, *this);
 #endif
@@ -184,6 +190,8 @@ NfsFileReader::OnNfsConnectionReady() noexcept
 	try {
 		connection->Open(path.c_str(), O_RDONLY, *this);
 	} catch (...) {
+		connection->RemoveLease(*this);
+		state = State::INITIAL;
 		OnNfsFileError(std::current_exception());
 		return;
 	}
@@ -222,6 +230,9 @@ NfsFileReader::OpenCallback(nfsfh *_fh) noexcept
 	try {
 		connection->Stat(fh, *this);
 	} catch (...) {
+		connection->RemoveLease(*this);
+		connection->Close(fh);
+		state = State::INITIAL;
 		OnNfsFileError(std::current_exception());
 		return;
 	}
@@ -307,6 +318,9 @@ NfsFileReader::OnNfsError(std::exception_ptr &&e) noexcept
 		break;
 
 	case State::READ:
+#ifdef LIBNFS_API_2
+		read_buffer.reset();
+#endif
 		state = State::IDLE;
 		break;
 	}
@@ -318,14 +332,15 @@ void
 NfsFileReader::OnDeferredOpen() noexcept
 {
 	assert(state == State::DEFER);
+	assert(connection == nullptr);
 
-	if (connection == nullptr)
-		try {
-			connection = &nfs_get_connection(server, export_name);
-		} catch (...) {
-			OnNfsFileError(std::current_exception());
-			return;
-		}
+	try {
+		connection = &nfs_get_connection(std::move(context), *nfs_url, true);
+	} catch (...) {
+		state = State::INITIAL;
+		OnNfsFileError(std::current_exception());
+		return;
+	}
 
 	connection->AddLease(*this);
 	state = State::MOUNT;
