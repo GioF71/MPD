@@ -1,3 +1,43 @@
+ver 0.24.20 (2026/11/20)
+* protocol
+  - "max_command_list_size" limits the real memory usage of command lists
+* input
+  - fix hang after a failed seek
+  - curl, ffmpeg: disable the Gopher protocol
+  - ffmpeg, mms: fix data corruption
+  - ffmpeg, mms: fix broken stream after seeking a non-seekable stream
+  - ffmpeg: don't block other threads while connecting
+  - ffmpeg: fix error and lost data at the end of the stream
+  - ffmpeg: fix bogus size of non-seekable streams
+* input
+  - nfs: fix buffer overflow if the server sends more data than requested
+  - nfs: fix hang if the file is shorter than the reported size
+* decoder
+  - mikmod: fix crash when scanning a module during playback
+  - mad: fix crash when the channel count changes
+  - dsdiff: fix uninitialized sample rate and channel count
+  - opus, vorbis: fix crash when seeking past the end
+  - sidplay: don't block MPD while seeking
+* output
+  - wasapi: fix crash with DoP
+* mixer
+  - alsa: fix crash after the mixer control was removed
+* database
+  - proxy: fix memory leak after receiving a malformed song URI
+  - proxy: reject RealUri with Windows drive path
+  - upnp: reject song URLs with newlines and null bytes
+* tags
+  - id3: fix excessive CPU usage with many frames of the same type
+* playlist
+  - ignore the URI fragment when detecting the file type
+* Linux
+  - fix "chmod failed: Invalid argument" on kernels older than 6.6
+* Android
+  - fix crash after setting the volume fails
+* Windows
+  - playlist: reject Windows reserved device names followed by a colon
+  - archive: reject ".." in archive entry names
+
 ver 0.24.19 (2026/11/11)
 * configuration
   - fix crash if "audio_buffer_size" is too large
