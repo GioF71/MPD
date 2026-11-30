@@ -22,6 +22,7 @@
 #include "util/StringStrip.hxx"
 #include "util/ASCII.hxx"
 
+#include <algorithm> // for std::any_of()
 #include <cassert>
 #include <limits>
 #include <stdexcept>
@@ -78,7 +79,7 @@ locate_parse_type(const char *str) noexcept
 	return tag_name_parse_i(str);
 }
 
-SongFilter::SongFilter(TagType tag, const char *value, bool fold_case)
+SongFilter::SongFilter(TagType tag, const char *value, bool fold_case, bool strip_diacritics)
 {
 	/* for compatibility with MPD 0.20 and older, "fold_case" also
 	   switches on "substring" */
@@ -87,7 +88,7 @@ SongFilter::SongFilter(TagType tag, const char *value, bool fold_case)
 		: StringFilter::Position::FULL;
 
 	and_filter.AddItem(std::make_unique<TagSongFilter>(tag,
-							   StringFilter(value, fold_case, position, false)));
+							   StringFilter(value, fold_case, strip_diacritics, position, false)));
 }
 
 /* this destructor exists here just so it won't get inlined */
@@ -245,7 +246,7 @@ static constexpr std::array<OperatorDef, 12> operators = {
  * Throws on error.
  */
 static StringFilter
-ParseStringFilter(const char *&s, bool fold_case)
+ParseStringFilter(const char *&s, bool fold_case, bool strip_diacritics)
 {
 	for (auto& op: operators) {
 		if (auto after_prefix = StringAfterPrefixIgnoreCase(s, op.prefix)) {
@@ -253,6 +254,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 			return StringFilter(
 				ExpectQuoted(s),
 				op.fold_case,
+				strip_diacritics,
 				op.position,
 				op.negated);
 		}
@@ -262,7 +264,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 		s = StripLeft(after_contains);
 		auto value = ExpectQuoted(s);
 		return {
-			std::move(value), fold_case,
+			std::move(value), fold_case, strip_diacritics,
 			StringFilter::Position::ANYWHERE,
 			false,
 		};
@@ -272,7 +274,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 		s = StripLeft(after_not_contains);
 		auto value = ExpectQuoted(s);
 		return {
-			std::move(value), fold_case,
+			std::move(value), fold_case, strip_diacritics,
 			StringFilter::Position::ANYWHERE,
 			true,
 		};
@@ -282,7 +284,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 		s = StripLeft(after_starts_with);
 		auto value = ExpectQuoted(s);
 		return {
-			std::move(value), fold_case,
+			std::move(value), fold_case, strip_diacritics,
 			StringFilter::Position::PREFIX,
 			false,
 		};
@@ -292,7 +294,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 		s = StripLeft(after_not_starts_with);
 		auto value = ExpectQuoted(s);
 		return {
-			std::move(value), fold_case,
+			std::move(value), fold_case, strip_diacritics,
 			StringFilter::Position::PREFIX,
 			true,
 		};
@@ -306,7 +308,7 @@ ParseStringFilter(const char *&s, bool fold_case)
 		s = StripLeft(s + 2);
 		auto value = ExpectQuoted(s);
 		StringFilter f{
-			std::move(value), fold_case,
+			std::move(value), fold_case, strip_diacritics,
 			StringFilter::Position::FULL,
 			negated,
 		};
@@ -325,21 +327,33 @@ ParseStringFilter(const char *&s, bool fold_case)
 	auto value = ExpectQuoted(s);
 
 	return {
-		std::move(value), fold_case,
+		std::move(value), fold_case, strip_diacritics,
 		StringFilter::Position::FULL,
 		negated,
 	};
 }
 
+/**
+ * The maximum nesting depth of filter expressions; this limits the
+ * recursion depth of SongFilter::ParseExpression().
+ */
+static constexpr unsigned MAX_EXPRESSION_DEPTH = 32;
+
 ISongFilterPtr
-SongFilter::ParseExpression(const char *&s, bool fold_case)
+SongFilter::ParseExpression(const char *&s, bool fold_case, bool strip_diacritics,
+			    unsigned depth)
 {
 	assert(*s == '(');
+
+	if (depth >= MAX_EXPRESSION_DEPTH)
+		throw std::runtime_error("Expression is nested too deeply");
+
+	++depth;
 
 	s = StripLeft(s + 1);
 
 	if (*s == '(') {
-		auto first = ParseExpression(s, fold_case);
+		auto first = ParseExpression(s, fold_case, strip_diacritics, depth);
 		if (*s == ')') {
 			s = StripLeft(s + 1);
 			return first;
@@ -352,7 +366,7 @@ SongFilter::ParseExpression(const char *&s, bool fold_case)
 		and_filter->AddItem(std::move(first));
 
 		while (true) {
-			and_filter->AddItem(ParseExpression(s, fold_case));
+			and_filter->AddItem(ParseExpression(s, fold_case, strip_diacritics, depth));
 
 			if (*s == ')') {
 				s = StripLeft(s + 1);
@@ -370,7 +384,7 @@ SongFilter::ParseExpression(const char *&s, bool fold_case)
 		if (*s != '(')
 			throw std::runtime_error("'(' expected");
 
-		auto inner = ParseExpression(s, fold_case);
+		auto inner = ParseExpression(s, fold_case, strip_diacritics, depth);
 		if (*s != ')')
 			throw std::runtime_error("')' expected");
 		s = StripLeft(s + 1);
@@ -439,7 +453,7 @@ SongFilter::ParseExpression(const char *&s, bool fold_case)
 
 		return std::make_unique<PrioritySongFilter>(value);
 	} else {
-		auto string_filter = ParseStringFilter(s, fold_case);
+		auto string_filter = ParseStringFilter(s, fold_case, strip_diacritics);
 		if (*s != ')')
 			throw std::runtime_error("')' expected");
 
@@ -457,7 +471,7 @@ SongFilter::ParseExpression(const char *&s, bool fold_case)
 }
 
 void
-SongFilter::Parse(const char *tag_string, const char *value, bool fold_case)
+SongFilter::Parse(const char *tag_string, const char *value, bool fold_case, bool strip_diacritics)
 {
 	unsigned tag = locate_parse_type(tag_string);
 
@@ -486,6 +500,7 @@ SongFilter::Parse(const char *tag_string, const char *value, bool fold_case)
 		and_filter.AddItem(std::make_unique<UriSongFilter>(StringFilter{
 					value,
 					fold_case,
+					strip_diacritics,
 					fold_case
 					? StringFilter::Position::ANYWHERE
 					: StringFilter::Position::FULL,
@@ -502,6 +517,7 @@ SongFilter::Parse(const char *tag_string, const char *value, bool fold_case)
 		and_filter.AddItem(std::make_unique<TagSongFilter>(TagType(tag), StringFilter{
 					value,
 					fold_case,
+					strip_diacritics,
 					fold_case
 					? StringFilter::Position::ANYWHERE
 					: StringFilter::Position::FULL,
@@ -512,7 +528,7 @@ SongFilter::Parse(const char *tag_string, const char *value, bool fold_case)
 }
 
 void
-SongFilter::Parse(std::span<const char *const> args, bool fold_case)
+SongFilter::Parse(std::span<const char *const> args, bool fold_case, bool strip_diacritics)
 {
 	if (args.empty())
 		throw std::runtime_error("Incorrect number of filter arguments");
@@ -522,7 +538,7 @@ SongFilter::Parse(std::span<const char *const> args, bool fold_case)
 			const char *s = args.front();
 			args = args.subspan(1);
 			const char *end = s;
-			auto f = ParseExpression(end, fold_case);
+			auto f = ParseExpression(end, fold_case, strip_diacritics);
 			if (*end != 0)
 				throw std::runtime_error("Unparsed garbage after expression");
 
@@ -536,7 +552,7 @@ SongFilter::Parse(std::span<const char *const> args, bool fold_case)
 		const char *tag = args[0];
 		const char *value = args[1];
 		args = args.subspan(2);
-		Parse(tag, value, fold_case);
+		Parse(tag, value, fold_case, strip_diacritics);
 	} while (!args.empty());
 }
 
@@ -566,16 +582,6 @@ SongFilter::HasFoldCase() const noexcept
 
 			return false;
 		});
-}
-
-bool
-SongFilter::HasOtherThanBase() const noexcept
-{
-	return std::any_of(and_filter.GetItems().begin(), and_filter.GetItems().end(),
-			   [=](const auto &item) {
-				   return !dynamic_cast<const BaseSongFilter *>(
-					   item.get());
-			   });
 }
 
 const char *

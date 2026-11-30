@@ -134,7 +134,7 @@ playlist::UpdateQueuedSong(PlayerControl &pc,
 		const unsigned current_position =
 			queue.OrderToPosition(current);
 
-		queue.ShuffleOrder();
+		queue.ShuffleOrder(current_position);
 
 		/* make sure that the current still points to
 		   the current song, after the song order has been
@@ -158,23 +158,6 @@ playlist::UpdateQueuedSong(PlayerControl &pc,
 		else
 			queued = next_order;
 	}
-}
-
-void
-playlist::PlayOrder(PlayerControl &pc, unsigned order)
-{
-	playing = true;
-	queued = -1;
-
-	const DetachedSong &song = queue.GetOrder(order);
-
-	FmtDebug(playlist_domain, "play {}:{:?}", order, song.GetURI());
-
-	current = order;
-
-	pc.Play(std::make_unique<DetachedSong>(song));
-
-	SongStarted();
 }
 
 void

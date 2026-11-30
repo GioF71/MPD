@@ -60,9 +60,10 @@ class MPDOpusDecoder final : public OggDecoder {
 	opus_int16 *output_buffer = nullptr;
 
 	/**
-	 * The output gain from the Opus header in dB that should be
-	 * applied unconditionally, but is often used specifically for
-	 * ReplayGain.  Initialized by OnOggBeginning().
+	 * The output gain from the Opus header in dB that must be
+	 * applied unconditionally (submitted as
+	 * ReplayGainInfo::fixed_gain).  Initialized by
+	 * OnOggBeginning().
 	 */
 	float output_gain;
 
@@ -126,7 +127,10 @@ public:
 		return previous_channels != 0;
 	}
 
-	bool Seek(uint64_t where_frame);
+	/**
+	 * Throws on error.
+	 */
+	void Seek(uint64_t where_frame);
 
 private:
 	void AddGranulepos(ogg_int64_t n) noexcept {
@@ -267,13 +271,9 @@ MPDOpusDecoder::HandleTags(const ogg_packet &packet)
 		return;
 
 	if (rgi.IsDefined()) {
-		/* submit all valid EBU R128 values with output_gain
-		   applied. conversion from EBU R128 -> ReplayGain
-		   happened in ScanOpusTags already. */
-		if (rgi.track.IsDefined())
-			rgi.track.gain += output_gain;
-		if (rgi.album.IsDefined())
-			rgi.album.gain += output_gain;
+		/* conversion from EBU R128 -> ReplayGain happened in
+		   ScanOpusTags() already */
+		rgi.fixed_gain = output_gain;
 		client.SubmitReplayGain(&rgi);
 		submitted_replay_gain = true;
 	}
@@ -295,11 +295,10 @@ MPDOpusDecoder::HandleAudio(const ogg_packet &packet)
 	if (!submitted_replay_gain) {
 		/* if we didn't see an OpusTags packet with EBU R128
 		   values, we still need to apply the output gain
-		   value from the OpusHead packet; submit it as "track
-		   gain" value */
+		   value from the OpusHead packet */
 		ReplayGainInfo rgi;
 		rgi.Clear();
-		rgi.track.gain = output_gain;
+		rgi.fixed_gain = output_gain;
 		client.SubmitReplayGain(&rgi);
 		submitted_replay_gain = true;
 	}
@@ -380,7 +379,7 @@ MPDOpusDecoder::HandleAudio(const ogg_packet &packet)
 		AddGranulepos(nframes);
 }
 
-bool
+void
 MPDOpusDecoder::Seek(uint64_t where_frame)
 {
 	assert(IsSeekable());
@@ -394,19 +393,13 @@ MPDOpusDecoder::Seek(uint64_t where_frame)
 	   declares its granulepos */
 	granulepos = -1;
 
-	try {
-		SeekGranulePos(where_granulepos);
+	SeekGranulePos(where_granulepos);
 
-		/* since all frame numbers are offset by the file's
-		   pre-skip value, we need to apply it here as well;
-		   we could just seek to "where_frame+pre_skip" as
-		   well, but I think by decoding those samples and
-		   discard them, we're safer */
-		skip = pre_skip;
-		return true;
-	} catch (...) {
-		return false;
-	}
+	/* since all frame numbers are offset by the file's pre-skip
+	   value, we need to apply it here as well; we could just seek
+	   to "where_frame+pre_skip" as well, but I think by decoding
+	   those samples and discard them, we're safer */
+	skip = pre_skip;
 }
 
 void
@@ -433,10 +426,12 @@ mpd_opus_stream_decode(DecoderClient &client,
 			break;
 		} catch (DecoderCommand cmd) {
 			if (cmd == DecoderCommand::SEEK) {
-				if (d.Seek(client.GetSeekFrame()))
+				try {
+					d.Seek(client.GetSeekFrame());
 					client.CommandFinished();
-				else
-					client.SeekError();
+				} catch (...) {
+					client.SeekError(std::current_exception());
+				}
 			} else if (cmd != DecoderCommand::NONE)
 				break;
 		}
@@ -509,14 +504,14 @@ mpd_opus_scan_stream(InputStream &is, TagHandler &handler)
 	return true;
 }
 
-const char *const opus_suffixes[] = {
+static constexpr const char *opus_suffixes[] = {
 	"opus",
 	"ogg",
 	"oga",
 	nullptr
 };
 
-const char *const opus_mime_types[] = {
+static constexpr const char *opus_mime_types[] = {
 	/* the official MIME type (RFC 5334) */
 	"audio/ogg",
 

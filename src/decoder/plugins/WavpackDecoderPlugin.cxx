@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "WavpackDecoderPlugin.hxx"
 #include "../DecoderAPI.hxx"
 #include "input/InputStream.hxx"
 #include "pcm/CheckAudioFormat.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "tag/Handler.hxx"
 #include "fs/NarrowPath.hxx"
 #include "fs/Path.hxx"
 #include "lib/fmt/PathFormatter.hxx"
 #include "lib/fmt/RuntimeError.hxx"
-#include "util/Math.hxx"
 #include "util/ScopeExit.hxx"
 
 #include <wavpack/wavpack.h>
@@ -202,7 +201,8 @@ wavpack_decode(DecoderClient &client, WavpackContext *wpc, bool can_seek)
 				auto where = client.GetSeekFrame();
 				if (!WavpackSeekSample64(wpc, where)) {
 					/* seek errors are fatal */
-					client.SeekError();
+					client.SeekError(std::make_exception_ptr(FmtRuntimeError("WavpackSeekSample64() failed: {}"sv,
+												 WavpackGetErrorMessage(wpc))));
 					break;
 				}
 
@@ -217,7 +217,7 @@ wavpack_decode(DecoderClient &client, WavpackContext *wpc, bool can_seek)
 		if (n_frames == 0)
 			break;
 
-		int bitrate = lround(WavpackGetInstantBitrate(wpc) / 1000);
+		int bitrate = std::lround(WavpackGetInstantBitrate(wpc) / 1000);
 		format_samples(buffer, n_frames * audio_format.channels);
 
 		cmd = client.SubmitAudio(nullptr,
@@ -334,16 +334,7 @@ WavpackInput::ReadBytes(std::span<std::byte> dest) noexcept
 
 	/* wavpack fails if we return a partial read, so we just wait
 	   until the buffer is full */
-	while (!dest.empty()) {
-		size_t nbytes = decoder_read(client, is, dest);
-		if (nbytes == 0) {
-			/* EOF, error or a decoder command */
-			break;
-		}
-
-		i += nbytes;
-		dest = dest.subspan(nbytes);
-	}
+	i += decoder_read_much(client, is, dest);
 
 	return i;
 }

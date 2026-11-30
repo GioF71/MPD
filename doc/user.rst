@@ -57,8 +57,8 @@ and unpack it (or `clone the git repository
 
 In any case, you need:
 
-* a C++20 compiler (e.g. GCC 12 or clang 14)
-* `Meson 1.0 <http://mesonbuild.com/>`__ and `Ninja
+* a C++23 compiler (e.g. GCC 14 or clang 19)
+* `Meson 1.2 <http://mesonbuild.com/>`__ and `Ninja
   <https://ninja-build.org/>`__
 * pkg-config 
 
@@ -82,7 +82,7 @@ dependencies on Debian Trixie:
       libavcodec-dev libavformat-dev \
       libmp3lame-dev libtwolame-dev libshine-dev \
       libsamplerate0-dev libsoxr-dev \
-      libbz2-dev libcdio-paranoia-dev libiso9660-dev libmms-dev \
+      libbz2-dev libcdio-paranoia-dev libiso9660-dev \
       libzzip-dev \
       libcurl4-gnutls-dev libexpat1-dev \
       nlohmann-json3-dev \
@@ -162,7 +162,7 @@ This section is about the latter.
 You need:
 
 * `mingw-w64 <http://mingw-w64.org/doku.php>`__
-* `Meson 1.0.0 <http://mesonbuild.com/>`__ and `Ninja
+* `Meson 1.2 <http://mesonbuild.com/>`__ and `Ninja
   <https://ninja-build.org/>`__
 * cmake
 * nasm (for the FFmpeg build)
@@ -203,7 +203,7 @@ You need:
 
 * Android SDK (sdk platform 34, build tools 34.0.0)
 * `Android NDK r27 <https://developer.android.com/ndk/downloads>`_
-* `Meson 1.0 <http://mesonbuild.com/>`__ and `Ninja
+* `Meson 1.2 <http://mesonbuild.com/>`__ and `Ninja
   <https://ninja-build.org/>`__
 * cmake
 * pkg-config
@@ -693,7 +693,17 @@ With ``replay_gain_handler`` set to ``mixer``, MPD sets the mixer
 volume each time a new song starts playing, overwriting the previous
 volume.  The volume is calculated from 100% (which corresponds to a
 gain of 0 dB); positive gains cannot be applied, because the volume
-cannot exceed 100%.
+cannot exceed 100%.  The ALSA, PulseAudio, PipeWire and software
+mixers convert the gain according to their volume curve; all other
+mixers are assumed to have a linear volume scale.
+
+The ``gain`` URL fragment can be used to apply ReplayGain tags to
+Internet radios, which helps to normalize volume across different
+radios, e.g.::
+
+    mpc add 'http://radio.example.com/stream#gain=-3.5'
+
+This will set "track" and "album" ReplayGain tags for the stream to -3.5 dB.
 
 Simple Volume Normalization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -834,7 +844,7 @@ By default, all clients are unauthenticated and have a full set of permissions. 
 :code:`local_permissions` may be used to assign other permissions to clients connecting on a local socket.
 
 :code:`host_permissions` may be used to assign permissions to clients
-with a certain IP address.
+with a certain IP address (which may have a subnet mask).
 
 :code:`password` allows the client to send a password to gain other permissions. This option may be specified multiple times with different passwords.
 
@@ -846,7 +856,9 @@ Example:
 
     default_permissions "read"
     host_permissions "192.168.0.100 read,add,control,admin"
+    host_permissions "192.168.1.0/24 read,control"
     host_permissions "2003:1234:4567::1 read,add,control,admin"
+    host_permissions "fe80::/16 read"
     password "the_password@read,add,control"
     password "the_admin_password@read,add,control,admin"
 
@@ -876,6 +888,11 @@ Other Settings
          metadata_to_use "+comment"
 
        Section :ref:`tags` contains a list of supported tags.
+   * - **inhibit_idle yes|no**
+     - ``yes`` enables `systemd idle inhibitor locks
+       <https://systemd.io/INHIBITOR_LOCKS/>`__ while MPD is playing
+       something.  That means the computer will not automatically
+       suspend or shut down during playback.
 
 The State File
 ^^^^^^^^^^^^^^

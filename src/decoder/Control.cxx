@@ -56,8 +56,7 @@ DecoderControl::IsCurrentSong(const DetachedSong &_song) const noexcept
 		return song->IsSame(_song);
 	}
 
-	assert(false);
-	gcc_unreachable();
+	std::unreachable();
 }
 
 void
@@ -105,7 +104,7 @@ DecoderControl::Seek(std::unique_lock<Mutex> &lock, SongTime t)
 	switch (state) {
 	case DecoderState::START:
 	case DecoderState::ERROR:
-		gcc_unreachable();
+		std::unreachable();
 
 	case DecoderState::STOP:
 		/* TODO: if this happens, the caller should be given a
@@ -120,7 +119,7 @@ DecoderControl::Seek(std::unique_lock<Mutex> &lock, SongTime t)
 		throw std::runtime_error("Not seekable");
 
 	seek_time = t;
-	seek_error = false;
+	seek_error = {};
 	SynchronousCommandLocked(lock, DecoderCommand::SEEK);
 
 	while (state == DecoderState::START)
@@ -136,7 +135,7 @@ DecoderControl::Seek(std::unique_lock<Mutex> &lock, SongTime t)
 		WaitForDecoder(lock);
 
 	if (seek_error)
-		throw std::runtime_error("Decoder failed to seek");
+		std::rethrow_exception(seek_error);
 }
 
 void

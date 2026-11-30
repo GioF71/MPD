@@ -88,6 +88,12 @@ if libgme_dep.found()
   decoder_plugins_sources += 'GmeDecoderPlugin.cxx'
 endif
 
+vgmstream_dep = c_compiler.find_library('vgmstream', required: get_option('vgmstream'))
+decoder_features.set('ENABLE_VGMSTREAM', vgmstream_dep.found())
+if vgmstream_dep.found()
+  decoder_plugins_sources += 'VgmstreamDecoderPlugin.cxx'
+endif
+
 libmad_dep = c_compiler.find_library('mad', required: get_option('mad'))
 decoder_features.set('ENABLE_MAD', libmad_dep.found())
 if libmad_dep.found()
@@ -169,6 +175,12 @@ if libsidplay_dep.found()
   decoder_features.set('HAVE_RESID_BUILDER', c_compiler.has_header('sidplayfp/builders/residfp.h', dependencies: libsidplay_dep))
 endif
 
+libpsgplay_dep = dependency('libpsgplay', version: '>= 0.8', required: get_option('psgplay'))
+decoder_features.set('ENABLE_PSGPLAY', libpsgplay_dep.found())
+if libpsgplay_dep.found()
+  decoder_plugins_sources += 'PsgplayDecoderPlugin.cxx'
+endif
+
 decoder_plugins = static_library(
   'decoder_plugins',
   decoder_plugins_sources,
@@ -182,6 +194,7 @@ decoder_plugins = static_library(
     libaudiofile_dep,
     libfaad_dep,
     libgme_dep,
+    vgmstream_dep,
     libmad_dep,
     libmikmod_dep,
     libmodplug_dep,
@@ -190,6 +203,7 @@ decoder_plugins = static_library(
     libmpg123_dep,
     libopus_dep,
     libsidplay_dep,
+    libpsgplay_dep,
     libsndfile_dep,
     vorbis_dep,
     ogg_dep,

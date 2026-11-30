@@ -64,61 +64,76 @@ playlist::MoveOrderToCurrent(unsigned old_order) noexcept
 }
 
 void
-playlist::PlayPosition(PlayerControl &pc, int song)
+playlist::PlayOrder(PlayerControl &pc, unsigned order)
 {
+	playing = true;
+	queued = -1;
+
+	const DetachedSong &song = queue.GetOrder(order);
+
+	FmtDebug(playlist_domain, "play {}:{:?}", order, song.GetURI());
+
+	current = order;
+
+	pc.Play(std::make_unique<DetachedSong>(song));
+
+	SongStarted();
+}
+
+void
+playlist::PlayAny(PlayerControl &pc)
+{
+	if (queue.IsEmpty())
+		return;
+
 	pc.LockClearError();
 
-	unsigned i = song;
-	if (song == -1) {
-		/* play any song ("current" song, or the first song */
-
-		if (queue.IsEmpty())
-			return;
-
-		if (playing) {
-			/* already playing: unpause playback, just in
-			   case it was paused, and return */
-			pc.LockSetPause(false);
-			return;
-		}
-
-		/* select a song: "current" song, or the first one */
-		i = current >= 0
-			? current
-			: 0;
-	} else if (!queue.IsValidPosition(song))
-		throw PlaylistError::BadRange();
-
-	if (queue.random) {
-		if (song >= 0)
-			/* "i" is currently the song position (which
-			   would be equal to the order number in
-			   no-random mode); convert it to a order
-			   number, because random mode is enabled */
-			i = queue.PositionToOrder(song);
-
-		i = MoveOrderToCurrent(i);
+	if (playing) {
+		/* already playing: unpause playback, just in
+		   case it was paused, and return */
+		pc.LockSetPause(false);
+		return;
 	}
 
 	stop_on_error = false;
 	error_count = 0;
 
-	PlayOrder(pc, i);
+	/* select a song: "current" song, or the first one */
+	unsigned order = current >= 0
+		? static_cast<unsigned>(current)
+		: 0;
+
+	PlayOrder(pc, order);
 }
 
 void
-playlist::PlayId(PlayerControl &pc, int id)
+playlist::PlayPosition(PlayerControl &pc, unsigned position)
 {
-	if (id == -1) {
-		PlayPosition(pc, id);
-		return;
+	pc.LockClearError();
+
+	if (!queue.IsValidPosition(position))
+		throw PlaylistError::BadRange();
+
+	unsigned order = position;
+	if (queue.random) {
+		order = queue.PositionToOrder(position);
+		order = MoveOrderToCurrent(order);
 	}
 
-	int song = queue.IdToPosition(id);
-	if (song < 0)
+	stop_on_error = false;
+	error_count = 0;
+
+	PlayOrder(pc, order);
+}
+
+void
+playlist::PlayId(PlayerControl &pc, unsigned id)
+{
+	int position = queue.IdToPosition(id);
+	if (position < 0)
 		throw PlaylistError::NoSuchSong();
 
-	PlayPosition(pc, song);
+	PlayPosition(pc, static_cast<unsigned>(position));
 }
 
 void
@@ -154,7 +169,7 @@ playlist::PlayNext(PlayerControl &pc)
 			   songs in a different than before */
 			assert(queue.repeat);
 
-			queue.ShuffleOrder();
+			queue.ShuffleOrder(old_current_position);
 
 			/* note that current and queued are
 			   now invalid, but PlayOrder() will

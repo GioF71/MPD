@@ -2,9 +2,11 @@
 // Copyright The Music Player Daemon Project
 
 #include "AlsaMixerPlugin.hxx"
+#include "DesiredVolume.hxx"
 #include "VolumeMapping.hxx"
 #include "lib/alsa/NonBlock.hxx"
 #include "lib/alsa/Error.hxx"
+#include "lib/alsa/PcmCard.hxx"
 #include "lib/fmt/RuntimeError.hxx"
 #include "lib/fmt/ToBuffer.hxx"
 #include "mixer/Mixer.hxx"
@@ -16,10 +18,10 @@
 #include "thread/Mutex.hxx"
 #include "util/ASCII.hxx"
 #include "util/Domain.hxx"
-#include "util/Math.hxx"
 #include "Log.hxx"
 
 #include <alsa/asoundlib.h>
+#include <cmath>
 
 #include <fmt/format.h>
 
@@ -72,16 +74,33 @@ private:
 class AlsaMixer final : public Mixer {
 	EventLoop &event_loop;
 
-	const char *device;
+	/**
+	 * The "mixer_device" setting (nullptr if not configured).
+	 */
+	const char *mixer_device;
+
+	/**
+	 * The "device" setting of the ALSA output (nullptr if not
+	 * configured).  Its sound card is used if "mixer_device" is
+	 * not configured.
+	 */
+	const char *pcm_device;
+
+	/**
+	 * The mixer device which is actually used; determined by
+	 * Open().
+	 */
+	std::string device;
+
 	const char *control;
 	unsigned int index;
 
 	/**
-	 * Protects #handle, #elem, #desired_volume and
-	 * #resulting_volume while #monitor exists, because libasound
-	 * is not thread-safe, and #monitor uses the #snd_mixer_t in
-	 * the #EventLoop thread while SetVolume() and GetVolume() are
-	 * called from other threads.
+	 * Protects #handle, #elem and #desired_volume while #monitor
+	 * exists, because libasound is not thread-safe, and #monitor
+	 * uses the #snd_mixer_t in the #EventLoop thread while
+	 * SetVolume(), GetVolume() and ScaleVolume() are called from
+	 * other threads.
 	 */
 	Mutex handle_mutex;
 
@@ -94,23 +113,7 @@ class AlsaMixer final : public Mixer {
 
 	AlsaMixerMonitor *monitor;
 
-	/**
-	 * These fields are our workaround for rounding errors when
-	 * the resolution of a mixer knob isn't fine enough to
-	 * represent all 101 possible values (0..100).
-	 *
-	 * "desired_volume" is the percent value passed to
-	 * SetVolume(), and "resulting_volume" is the volume which was
-	 * actually set, and would be returned by the next
-	 * GetPercentVolume() call.
-	 *
-	 * When GetVolume() is called, we compare the
-	 * "resulting_volume" with the value returned by
-	 * GetPercentVolume(), and if it's the same, we're still on
-	 * the same value that was previously set (but may have been
-	 * rounded down or up).
-	 */
-	int desired_volume, resulting_volume;
+	DesiredVolume desired_volume;
 
 public:
 	AlsaMixer(EventLoop &_event_loop, MixerListener &_listener) noexcept
@@ -123,6 +126,7 @@ public:
 	AlsaMixer &operator=(const AlsaMixer &) = delete;
 
 	void Configure(const ConfigBlock &block);
+	std::string DetermineDevice() const;
 	void Setup();
 
 	/* virtual methods from class Mixer */
@@ -130,11 +134,12 @@ public:
 	void Close() noexcept override;
 	int GetVolume() override;
 	void SetVolume(unsigned volume) override;
+	unsigned ScaleVolume(unsigned volume, float scale) noexcept override;
 
 private:
 	[[gnu::const]]
 	static unsigned NormalizedToPercent(double normalized) noexcept {
-		return lround(100 * normalized);
+		return std::lround(100 * normalized);
 	}
 
 	[[gnu::pure]]
@@ -215,19 +220,17 @@ AlsaMixer::ElemCallback(snd_mixer_elem_t *elem, unsigned mask) noexcept
 	}
 
 	if (mask & SND_CTL_EVENT_MASK_VALUE) {
-		int volume = mixer.GetPercentVolume();
+		const int volume = mixer.GetPercentVolume();
 
-		if (mixer.resulting_volume >= 0 &&
-		    volume == mixer.resulting_volume)
-			/* still the same volume (this might be a
-			   callback caused by SetVolume()) - switch to
-			   desired_volume */
-			volume = mixer.desired_volume;
-		else
+		if (!mixer.desired_volume.IsCurrent(volume))
 			/* flush */
-			mixer.desired_volume = mixer.resulting_volume = -1;
+			mixer.desired_volume.Clear();
 
-		mixer.listener.OnMixerVolumeChanged(mixer, volume);
+		/* if it's still the same volume (this might be a
+		   callback caused by SetVolume()), this switches to
+		   the desired volume */
+		mixer.listener.OnMixerVolumeChanged(mixer,
+						    mixer.desired_volume.Translate(volume));
 	}
 
 	return 0;
@@ -241,8 +244,8 @@ AlsaMixer::ElemCallback(snd_mixer_elem_t *elem, unsigned mask) noexcept
 inline void
 AlsaMixer::Configure(const ConfigBlock &block)
 {
-	device = block.GetBlockValue("mixer_device",
-				     VOLUME_MIXER_ALSA_DEFAULT);
+	mixer_device = block.GetBlockValue("mixer_device");
+	pcm_device = block.GetBlockValue("device");
 	control = block.GetBlockValue("mixer_control",
 				      VOLUME_MIXER_ALSA_CONTROL_DEFAULT);
 	index = block.GetBlockValue("mixer_index",
@@ -311,12 +314,32 @@ alsa_mixer_list_controls(snd_mixer_t *handle)
 	return result;
 }
 
+inline std::string
+AlsaMixer::DetermineDevice() const
+{
+	if (mixer_device != nullptr)
+		return mixer_device;
+
+	if (pcm_device != nullptr) {
+		/* use the sound card of the PCM device */
+		if (auto card = Alsa::FindPcmCard(pcm_device);
+		    !card.empty()) {
+			FmtDebug(alsa_mixer_domain,
+				 "Using mixer device {:?} for PCM device {:?}",
+				 card, pcm_device);
+			return card;
+		}
+	}
+
+	return VOLUME_MIXER_ALSA_DEFAULT;
+}
+
 inline void
 AlsaMixer::Setup()
 {
 	int err;
 
-	if ((err = snd_mixer_attach(handle, device)) < 0)
+	if ((err = snd_mixer_attach(handle, device.c_str())) < 0)
 		throw Alsa::MakeError(err,
 				      FmtBuffer<256>("failed to attach to {}",
 						     device));
@@ -342,7 +365,9 @@ AlsaMixer::Setup()
 void
 AlsaMixer::Open()
 {
-	desired_volume = resulting_volume = -1;
+	desired_volume.Clear();
+
+	device = DetermineDevice();
 
 	int err;
 
@@ -388,12 +413,9 @@ AlsaMixer::GetVolume()
 	if (elem == nullptr)
 		throw std::runtime_error{"ALSA mixer control was removed"};
 
-	int volume = GetPercentVolume();
-	if (resulting_volume >= 0 && volume == resulting_volume)
-		/* we're still on the value passed to SetVolume() */
-		volume = desired_volume;
-
-	return volume;
+	/* if we're still on the value passed to SetVolume(), this
+	   returns the desired volume */
+	return desired_volume.Translate(GetPercentVolume());
 }
 
 void
@@ -410,8 +432,23 @@ AlsaMixer::SetVolume(unsigned volume)
 	if (err < 0)
 		throw Alsa::MakeError(err, "failed to set ALSA volume");
 
-	desired_volume = volume;
-	resulting_volume = GetPercentVolume();
+	desired_volume.Set(volume, GetPercentVolume());
+}
+
+unsigned
+AlsaMixer::ScaleVolume(unsigned volume, float scale) noexcept
+{
+	assert(handle != nullptr);
+
+	const std::lock_guard lock{handle_mutex};
+
+	if (elem == nullptr)
+		/* the element was removed */
+		return volume;
+
+	return NormalizedToPercent(scale_normalized_playback_volume(elem,
+								    0.01 * volume,
+								    (double)scale));
 }
 
 const MixerPlugin alsa_mixer_plugin = {

@@ -143,3 +143,16 @@ TEST(UriUtil, RemoveAuth)
 	EXPECT_EQ(std::string("ftp://ftp.example.com/"),
 		  UriRemoveAuth("ftp://foo:bar@ftp.example.com/"));
 }
+
+TEST(UriUtil, SquashDotSegments)
+{
+	EXPECT_EQ(UriSquashDotSegments(""), ""sv);
+	EXPECT_EQ(UriSquashDotSegments("foo"), "foo"sv);
+	EXPECT_EQ(UriSquashDotSegments("foo/bar"), "foo/bar"sv);
+	EXPECT_EQ(UriSquashDotSegments("./foo/bar"), "foo/bar"sv);
+	EXPECT_EQ(UriSquashDotSegments("foo/./bar"), "foo/bar"sv);
+	EXPECT_EQ(UriSquashDotSegments("foo/bar/."), "foo/bar"sv);
+	EXPECT_EQ(UriSquashDotSegments("foo/bar/.."), "foo"sv);
+	EXPECT_EQ(UriSquashDotSegments("foo/../bar"), "bar"sv);
+	EXPECT_EQ(UriSquashDotSegments("../foo/bar"), "foo/bar"sv);
+}

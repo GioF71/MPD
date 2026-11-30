@@ -12,6 +12,7 @@
 #include "Log.hxx"
 
 #include <exception>
+#include <utility> // for std::unreachable()
 
 #include <sndfile.h>
 
@@ -172,8 +173,7 @@ sndfile_read_frames(SNDFILE *sf, SampleFormat format,
 		return sf_readf_float(sf, (float *)buffer, n_frames);
 
 	default:
-		assert(false);
-		gcc_unreachable();
+		std::unreachable();
 	}
 }
 
@@ -284,7 +284,7 @@ sndfile_scan_stream(InputStream &is, TagHandler &handler)
 	return true;
 }
 
-static const char *const sndfile_suffixes[] = {
+static constexpr const char *sndfile_suffixes[] = {
 	"wav", "aiff", "aif", /* Microsoft / SGI / Apple */
 	"au", "snd", /* Sun / DEC / NeXT */
 	"paf", /* Paris Audio File */
@@ -305,7 +305,7 @@ static const char *const sndfile_suffixes[] = {
 	nullptr
 };
 
-static const char *const sndfile_mime_types[] = {
+static constexpr const char *sndfile_mime_types[] = {
 	"audio/wav",
 	"audio/aiff",
 	"audio/x-wav",

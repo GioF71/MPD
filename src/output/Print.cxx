@@ -7,7 +7,9 @@
  */
 
 #include "Print.hxx"
+#include "Control.hxx"
 #include "MultipleOutputs.hxx"
+#include "AllOutputs.hxx"
 #include "client/Response.hxx"
 
 #include <fmt/format.h>
@@ -17,8 +19,9 @@ using std::string_view_literals::operator""sv;
 void
 printAudioDevices(Response &r, const MultipleOutputs &outputs)
 {
-	for (unsigned i = 0, n = outputs.Size(); i != n; ++i) {
-		const auto &ao = outputs.Get(i);
+	const auto &all_outputs = outputs.GetAllOutputs();
+	for (unsigned i = 0, n = all_outputs.Size(); i != n; ++i) {
+		const auto &ao = all_outputs.Get(i);
 
 		r.Fmt("outputid: {}\n"
 		       "outputname: {}\n"
@@ -26,7 +29,12 @@ printAudioDevices(Response &r, const MultipleOutputs &outputs)
 		       "outputenabled: {}\n",
 		      i,
 		      ao.GetName(), ao.GetPluginName(),
-		      ao.IsEnabled() ? "1"sv : "0"sv);
+		      outputs.Owns(ao) && ao.IsEnabled() ? "1"sv : "0"sv);
+
+		if (!outputs.Owns(ao))
+			/* omit attributes for outputs assigned to a
+			   different partition */
+			continue;
 
 		for (const auto &[attribute, value] : ao.GetAttributes())
 			r.Fmt("attribute: {}={}\n",

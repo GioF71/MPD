@@ -23,11 +23,11 @@ public:
 	explicit constexpr FileHandle(HANDLE _handle) noexcept
 		:handle(_handle) {}
 
-	static FileHandle Undefined() noexcept {
+	static constexpr FileHandle Undefined() noexcept {
 		return FileHandle{INVALID_HANDLE_VALUE};
 	}
 
-	bool IsDefined() const noexcept {
+	constexpr bool IsDefined() const noexcept {
 		return handle != INVALID_HANDLE_VALUE;
 	}
 
@@ -36,7 +36,7 @@ public:
 	}
 
 	[[nodiscard]]
-	HANDLE Steal() noexcept {
+	constexpr HANDLE Steal() noexcept {
 		return std::exchange(handle, INVALID_HANDLE_VALUE);
 	}
 

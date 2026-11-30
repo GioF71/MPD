@@ -7,9 +7,9 @@
 #include "Chrono.hxx"
 #include "TimerWheel.hxx"
 #include "Backend.hxx"
-#include "event/Features.h"
 #include "time/ClockCache.hxx"
 #include "util/IntrusiveList.hxx"
+#include "event/config.h"
 
 #ifndef NO_FINE_TIMER_EVENT
 #include "TimerList.hxx"
@@ -91,7 +91,7 @@ class EventLoop final
 
 	/**
 	 * A list of #SocketEvent instances which have a non-zero
-	 * "ready_flags" field, and need to be dispatched.
+	 * "ready_flags" field and need to be dispatched.
 	 */
 	SocketList ready_sockets;
 
@@ -125,6 +125,11 @@ class EventLoop final
 	 */
 	bool alive;
 #endif
+
+	/**
+	 * Return from Run() as soon as all events are unregistered?
+	 */
+	bool quit_if_empty = true;
 
 	bool quit = false;
 
@@ -227,6 +232,14 @@ public:
 #endif
 
 	/**
+	 * Don't automatically return from Run() as soon as all events
+	 * are unregistered.
+	 */
+	void DisableAutoBreak() noexcept {
+		quit_if_empty = false;
+	}
+
+	/**
 	 * Stop execution of this #EventLoop at the next chance.
 	 *
 	 * This method is not thread-safe.  For stopping the
@@ -251,6 +264,16 @@ public:
 		wake_fd.Write();
 	}
 #endif // HAVE_THREADED_EVENT_LOOP
+
+	bool IsEmpty() const noexcept {
+		return coarse_timers.IsEmpty() &&
+#ifndef NO_FINE_TIMER_EVENT
+			timers.IsEmpty() &&
+#endif // NO_FINE_TIMER_EVENT
+			defer.empty() && idle.empty() && next.empty() &&
+			sockets.empty() && ready_sockets.empty() &&
+			IsUringEmpty();
+	}
 
 	bool AddFD(int fd, unsigned events, SocketEvent &event) noexcept;
 	bool ModifyFD(int fd, unsigned events, SocketEvent &event) noexcept;
@@ -335,6 +358,27 @@ private:
 
 #ifdef HAVE_URING
 	void UringWait(Event::Duration timeout) noexcept;
+
+	/**
+	 * How many io_uring operations are currently scheduled by
+	 * this #EventLoop?  This number is necessary to check if
+	 * there are pending operations other than ours (for
+	 * IsUringEmpty()).
+	 */
+	[[gnu::pure]]
+	std::size_t CountOwnUringOperations() const noexcept;
+
+	/**
+	 * Are there pending io_uring operations that are waiting for
+	 * completion?  This excludes those that are owned by this
+	 * #EventLoop.
+	 */
+	[[gnu::pure]]
+	bool IsUringEmpty() const noexcept;
+#else
+	constexpr bool IsUringEmpty() const noexcept {
+		return true;
+	}
 #endif
 
 	/**

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "FileCommands.hxx"
 #include "Request.hxx"
 #include "protocol/Ack.hxx"
@@ -16,6 +15,7 @@
 #include "tag/Handler.hxx"
 #include "tag/Generic.hxx"
 #include "TagAny.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "db/Interface.hxx"
 #include "song/LightSong.hxx"
 #include "storage/StorageInterface.hxx"
@@ -23,6 +23,7 @@
 #include "fs/FileInfo.hxx"
 #include "fs/DirectoryReader.hxx"
 #include "input/InputStream.hxx"
+#include "input/LocalOpen.hxx"
 #include "input/Error.hxx"
 #include "LocateUri.hxx"
 #include "TimePrint.hxx"
@@ -34,6 +35,8 @@
 #include <algorithm>
 #include <cassert>
 #include <array>
+
+using std::string_view_literals::operator""sv;
 
 [[gnu::pure]]
 static bool
@@ -119,7 +122,8 @@ handle_read_comments(Client &client, Request args, Response &r)
  * binary response to the #Response.
  */
 static CommandResult
-SendFromInputStream(Response &r, InputStream &is, std::size_t offset)
+SendFromInputStream(Response &r, InputStream &is, std::size_t offset,
+		    std::string_view file)
 {
 	if (!is.KnownSize()) {
 		r.Error(ACK_ERROR_NO_EXIST, "Cannot get size for stream");
@@ -158,38 +162,88 @@ SendFromInputStream(Response &r, InputStream &is, std::size_t offset)
 			read_size += is.Read(lock, {buffer.get() + read_size, buffer_size - read_size});
 	}
 
+	if (!file.empty())
+		r.Fmt("file: {}\n", file);
+
 	r.Fmt("size: {}\n", file_size);
 	r.WriteBinary({buffer.get(), read_size});
 	return CommandResult::OK;
 }
 
+static constexpr std::array art_names{
+	"cover.png",
+	"cover.jpg",
+	"cover.jxl",
+	"cover.webp",
+};
 
 /**
- * Searches for the files listed in #artnames in the UTF8 folder
- * URI #directory. This can be a local path or protocol-based
- * URI that #InputStream supports. Returns the first successfully
- * opened file or #nullptr on failure.
+ * Searches for the files listed in #art_names in the #directory.
+ * Returns the first successfully opened file or #nullptr on failure.
  */
 static InputStreamPtr
-find_stream_art(std::string_view directory, Mutex &mutex,
-		const Client *check_client)
+FindFileArt(Path directory, Mutex &mutex,
+	    const Client &client)
 {
-	static constexpr auto art_names = std::array {
-		"cover.png",
-		"cover.jpg",
-		"cover.webp",
-	};
+	for (const auto name : art_names) {
+		const auto name_fs = AllocatedPath::FromUTF8(name);
+		if (name_fs == nullptr)
+			continue;
 
+		const auto art_file = directory / name_fs;
+
+		try {
+			/* the client has specified a local
+			   path; check whether it is allowed to
+			   access this file */
+			client.AllowFile(art_file);
+
+			return OpenLocalInputStream(art_file, mutex);
+		} catch (...) {
+			auto e = std::current_exception();
+			if (!IsFileNotFound(e))
+				LogError(e);
+		}
+	}
+
+	return nullptr;
+}
+
+/**
+ * @param directory absolute path where to look for cover files
+ *
+ * @param display_directory URI (without trailing slash) to be
+ * displayed in the "file" response header
+ */
+static CommandResult
+ReadFileArt(Response &r, const Path directory,
+	    std::string_view display_directory,
+	    size_t offset)
+{
+	Mutex mutex;
+	auto is = FindFileArt(directory, mutex, r.GetClient());
+	if (is == nullptr) {
+		r.Error(ACK_ERROR_NO_EXIST, "No file exists");
+		return CommandResult::ERROR;
+	}
+
+	return SendFromInputStream(r, *is, offset,
+				   PathTraitsUTF8::Build(display_directory,
+							 PathTraitsUTF8::GetBase(is->GetUriView())));
+}
+
+/**
+ * Searches for the files listed in #art_names in the UTF8 folder URI
+ * #directory.  Returns the first successfully opened file or #nullptr
+ * on failure.
+ */
+static InputStreamPtr
+FindStreamArt(std::string_view directory, Mutex &mutex)
+{
 	for(const auto name : art_names) {
 		std::string art_file = PathTraitsUTF8::Build(directory, name);
 
 		try {
-			if (check_client != nullptr)
-				/* the client has specified a local
-				   path; check whether it is allowed to
-				   access this file */
-				check_client->AllowFile(AllocatedPath::FromUTF8Throw(art_file));
-
 			return InputStream::OpenReady(art_file, mutex);
 		} catch (...) {
 			auto e = std::current_exception();
@@ -201,12 +255,16 @@ find_stream_art(std::string_view directory, Mutex &mutex,
 }
 
 /**
- * @param check_access check Client::AllowFile() for each file
- * (because #art_directory is a local path specified by the client)
+ * @param art_directory absolute URI (without trailing slash) where to
+ * look for cover files
+ *
+ * @param display_directory URI (without trailing slash) to be
+ * displayed in the "file" response header
  */
 static CommandResult
 read_stream_art(Response &r, const std::string_view art_directory,
-		size_t offset, bool check_access=false)
+		const std::string_view display_directory,
+		size_t offset)
 {
 	// TODO: eliminate this const_cast
 	auto &client = const_cast<Client &>(r.GetClient());
@@ -214,10 +272,9 @@ read_stream_art(Response &r, const std::string_view art_directory,
 	/* to avoid repeating the search for each chunk request by the
 	   same client, use the #LastInputStream class to cache the
 	   #InputStream instance */
-	auto *is = client.last_album_art.Open(art_directory, [&client, check_access](std::string_view directory,
-										 Mutex &mutex){
-		return find_stream_art(directory, mutex,
-				       check_access ? &client : nullptr);
+	auto *is = client.last_album_art.Open(art_directory, [](std::string_view directory,
+								Mutex &mutex){
+		return FindStreamArt(directory, mutex);
 	});
 
 	if (is == nullptr) {
@@ -225,7 +282,9 @@ read_stream_art(Response &r, const std::string_view art_directory,
 		return CommandResult::ERROR;
 	}
 
-	return SendFromInputStream(r, *is, offset);
+	return SendFromInputStream(r, *is, offset,
+				   PathTraitsUTF8::Build(display_directory,
+							 PathTraitsUTF8::GetBase(is->GetUriView())));
 }
 
 #ifdef ENABLE_DATABASE
@@ -234,44 +293,47 @@ read_stream_art(Response &r, const std::string_view art_directory,
  * Attempt to locate the "real" directory where the given song is
  * stored.  This attempts to resolve "virtual" directories/songs,
  * e.g. expanded CUE sheet contents.
+ *
+ * Walks the relative (database) directory and the resolved (storage)
+ * directory in lockstep, so the caller has both forms available.
  */
 [[gnu::pure]]
-static std::string_view
+static std::pair<std::string_view, std::string_view>
 RealDirectoryOfSong(Client &client, const std::string_view song_uri,
-		    std::string_view directory_uri) noexcept
+		    std::string_view relative_directory,
+		    std::string_view resolved_directory) noexcept
 try {
 	const auto *db = client.GetDatabase();
 	if (db == nullptr)
-		return directory_uri;
+		return {relative_directory, resolved_directory};
 
 	const auto *song = db->GetSong(song_uri);
 	if (song == nullptr)
-		return directory_uri;
+		return {relative_directory, resolved_directory};
 
 	AtScopeExit(db, song) { db->ReturnSong(song); };
 
 	if (song->real_uri == nullptr)
-		return directory_uri;
+		return {relative_directory, resolved_directory};
 
 	const char *real_uri = song->real_uri;
 
 	/* this is a simplification which is just enough for CUE
 	   sheets (but may be incomplete): for each "../", go one
 	   level up */
-	std::string_view relative_directory = PathTraitsUTF8::GetParent(song_uri);
 	while ((real_uri = StringAfterPrefix(real_uri, "../")) != nullptr) {
-		if (relative_directory == ".")
+		if (relative_directory == "."sv)
 			/* don't climb above the storage root */
 			break;
 
 		relative_directory = PathTraitsUTF8::GetParent(relative_directory);
-		directory_uri = PathTraitsUTF8::GetParent(directory_uri);
+		resolved_directory = PathTraitsUTF8::GetParent(resolved_directory);
 	}
 
-	return directory_uri;
+	return {relative_directory, resolved_directory};
 } catch (...) {
 	/* ignore all exceptions from Database::GetSong() */
-	return directory_uri;
+	return {relative_directory, resolved_directory};
 }
 
 static CommandResult
@@ -284,12 +346,13 @@ read_db_art(Client &client, Response &r, std::string_view uri, const uint64_t of
 	}
 	std::string uri2 = storage->MapUTF8(uri);
 
-	std::string_view directory_uri =
+	const auto [relative_directory, resolved_directory] =
 		RealDirectoryOfSong(client,
 				    uri,
+				    PathTraitsUTF8::GetParent(uri),
 				    PathTraitsUTF8::GetParent(uri2.c_str()));
 
-	return read_stream_art(r, directory_uri, offset);
+	return read_stream_art(r, resolved_directory, relative_directory, offset);
 }
 #endif
 
@@ -308,12 +371,17 @@ handle_album_art(Client &client, Request args, Response &r)
 					   );
 
 	switch (located_uri.type) {
-	case LocatedUri::Type::ABSOLUTE:
+	case LocatedUri::Type::ABSOLUTE: {
+		const auto directory =
+			PathTraitsUTF8::GetParent(located_uri.canonical_uri);
+		return read_stream_art(r, directory, directory, offset);
+	}
+
 	case LocatedUri::Type::PATH:
-		return read_stream_art(r,
-				       PathTraitsUTF8::GetParent(located_uri.canonical_uri),
-				       offset,
-				       located_uri.type == LocatedUri::Type::PATH);
+		return ReadFileArt(r,
+				   located_uri.path.GetDirectoryName(),
+				   PathTraitsUTF8::GetParent(located_uri.canonical_uri),
+				   offset);
 
 	case LocatedUri::Type::RELATIVE:
 #ifdef ENABLE_DATABASE
@@ -346,7 +414,7 @@ public:
 			throw ProtocolError(ACK_ERROR_ARG, "Bad file offset");
 	}
 
-	void OnPicture(const char *mime_type,
+	void OnPicture(std::string_view mime_type,
 		       std::span<const std::byte> buffer) noexcept override {
 		if (found)
 			/* only use the first picture */
@@ -359,9 +427,9 @@ public:
 			return;
 		}
 
-		response.Fmt("size: {}\n", buffer.size());
+		response.Fmt("size: {}\n"sv, buffer.size());
 
-		if (mime_type != nullptr && VerifyStringUTF8(mime_type))
+		if (mime_type.data() != nullptr && VerifyStringUTF8(mime_type))
 			response.Fmt("type: {}\n", mime_type);
 
 		buffer = buffer.subspan(offset);

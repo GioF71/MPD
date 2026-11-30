@@ -354,7 +354,9 @@ The following tags are supported by :program:`MPD`:
   <http://id3.org/id3v2.4.0-frames>`_).
 * **comment**: a human-readable comment about this song. The exact meaning of this tag is not well-defined.
 * **disc**: the decimal disc number in a multi-disc album.
+* **discsubtitle**: the disc subtitle in a multi-disc album.
 * **label**: the name of the label or publisher.
+* **releasetype**: the release type as defined by the `MusicBrainz <https://musicbrainz.org/doc/MusicBrainz_API#Release_(Group)_Type_and_Status>`_ specification.
 * **musicbrainz_artistid**: the artist id in the `MusicBrainz <https://picard.musicbrainz.org/docs/mappings/>`_ database.
 * **musicbrainz_albumid**: the album id in the `MusicBrainz <https://picard.musicbrainz.org/docs/mappings/>`_ database.
 * **musicbrainz_albumartistid**: the album artist id in the `MusicBrainz <https://picard.musicbrainz.org/docs/mappings/>`_ database.
@@ -389,6 +391,9 @@ may contain :ref:`song tags <tags>` and other metadata, specifically:
   ``END`` are time stamps within the song in seconds (may contain a
   fractional part).  Example: ``60-120`` plays only the second minute;
   "``180`` skips the first three minutes.
+
+- ``RealUri``: if this song really refers to another file (e.g. a
+  track in a CUE sheet), then this is its URI.
 
 - ``Format``: the audio format of the song
   (or an approximation to a format supported by MPD and the
@@ -1113,16 +1118,17 @@ The music database
 
     This is currently implemented by searching the directory the file
     resides in for a file called :file:`cover.png`, :file:`cover.jpg`,
-    or :file:`cover.webp`.
+    :file:`cover.jxl`, or :file:`cover.webp`.
 
-    Returns the file size and actual number
-    of bytes read at the requested offset, followed
-    by the chunk requested as raw bytes (see :ref:`binary`), then a
-    newline and the completion code.
+    Returns the path of the artwork file (``file``), the file size
+    (``size``) and actual number of bytes read at the requested
+    offset, followed by the chunk requested as raw bytes (see
+    :ref:`binary`), then a newline and the completion code.
 
     Example::
 
      albumart foo/bar.ogg 0
+     file: foo/cover.png
      size: 1024768
      binary: 8192
      <8192 bytes>
@@ -1199,7 +1205,7 @@ The music database
 
 .. _command_list:
 
-:command:`list {TYPE} {FILTER} [group {GROUPTYPE}]`
+:command:`list {TYPE} {FILTER} [group {GROUPTYPE}] [window {START:END}]`
     Lists unique tags values of the specified type.
     ``TYPE`` can be any tag supported by
     :program:`MPD`.
@@ -1212,6 +1218,9 @@ The music database
     grouped by their respective (album) artist::
 
      list album group albumartist
+
+    ``window`` works like in :ref:`find <command_find>`.  In this
+    command, it affects only the top-most tag type. [#since_0_25]_
 
     ``list file`` was implemented in an early :program:`MPD` version,
     but does not appear to make a lot of sense.  It still works (to
@@ -1748,6 +1757,44 @@ Connection settings
 :command:`protocol available`
     Lists all available protocol features.
 
+.. _command_stringnormalization:
+
+:command:`stringnormalization`
+    Shows a list of enabled string normalization options when searching
+    using :ref:`search <command_search>`.
+
+    Available options:
+
+    - ``strip_diacritics``: strip diacritics from searched strings
+
+    The following ``stringnormalization`` sub commands configure the
+    options.
+
+.. _command_stringnormalization_disable:
+
+:command:`stringnormalization disable {FEATURE...}`
+    Disables one or more string normalization options.
+
+.. _command_stringnormalization_enable:
+
+:command:`stringnormalization enable {FEATURE...}`
+    Enables one or more string normalization options.
+
+.. _command_stringnormalization_clear:
+
+:command:`stringnormalization clear`
+    Disables all string normalization options.
+
+.. _command_stringnormalization_all:
+
+:command:`stringnormalization all`
+    Enables all string normalization options.
+
+.. _command_stringnormalization_available:
+
+:command:`stringnormalization available`
+    Lists all available string normalization options.
+
 .. _partition_commands:
 
 Partition commands
@@ -1799,6 +1846,9 @@ Audio output devices
 
 :command:`enableoutput {ID}`
     Turns an output on.
+
+    If this output is currently assigned to a different partition, MPD
+    will try to move it to the current partition.
 
 .. _command_toggleoutput:
 
@@ -1945,3 +1995,4 @@ client-to-client messages are local to the current partition.
 .. [#since_0_23_4] Since :program:`MPD` 0.23.4
 .. [#since_0_23_5] Since :program:`MPD` 0.23.5
 .. [#since_0_24] Since :program:`MPD` 0.24
+.. [#since_0_25] Since :program:`MPD` 0.25

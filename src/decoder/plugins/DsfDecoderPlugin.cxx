@@ -25,6 +25,8 @@
 
 #include <string.h>
 
+using std::string_view_literals::operator""sv;
+
 static constexpr unsigned DSF_BLOCK_SIZE = 4096;
 
 struct DsfMetaData {
@@ -88,7 +90,7 @@ dsf_read_metadata(DecoderClient *client, InputStream &is,
 {
 	DsfHeader dsf_header;
 	if (!decoder_read_full(client, is, ReferenceAsWritableBytes(dsf_header)) ||
-	    !dsf_header.id.Equals("DSD "))
+	    !dsf_header.id.Equals("DSD "sv))
 		return false;
 
 	const offset_type chunk_size = dsf_header.size;
@@ -103,7 +105,7 @@ dsf_read_metadata(DecoderClient *client, InputStream &is,
 	DsfFmtChunk dsf_fmt_chunk;
 	if (!decoder_read_full(client, is,
 			       ReferenceAsWritableBytes(dsf_fmt_chunk)) ||
-	    !dsf_fmt_chunk.id.Equals("fmt "))
+	    !dsf_fmt_chunk.id.Equals("fmt "sv))
 		return false;
 
 	const uint64_t fmt_chunk_size = dsf_fmt_chunk.size;
@@ -130,7 +132,7 @@ dsf_read_metadata(DecoderClient *client, InputStream &is,
 	/* read the 'data' chunk of the DSF file */
 	DsfDataChunk data_chunk;
 	if (!decoder_read_full(client, is, ReferenceAsWritableBytes(data_chunk)) ||
-	    !data_chunk.id.Equals("data"))
+	    !data_chunk.id.Equals("data"sv))
 		return false;
 
 	/* data size of DSF files are padded to multiple of 4096,
@@ -257,11 +259,16 @@ dsf_decode_chunk(DecoderClient &client, InputStream &is,
 
 			offset_type offset =
 				start_offset + block * block_size;
-			if (dsdlib_skip_to(&client, is, offset)) {
-				client.CommandFinished();
-				i = block;
-			} else
-				client.SeekError();
+
+			try {
+				if (decoder_seek(&client, is, offset)) {
+					client.CommandFinished();
+					i = block;
+				} else
+					client.SeekError();
+			} catch (...) {
+				client.SeekError(std::current_exception());
+			}
 		}
 
 		/* worst-case buffer size */
@@ -336,12 +343,12 @@ dsf_scan_stream(InputStream &is, TagHandler &handler)
 	return true;
 }
 
-static const char *const dsf_suffixes[] = {
+static constexpr const char *dsf_suffixes[] = {
 	"dsf",
 	nullptr
 };
 
-static const char *const dsf_mime_types[] = {
+static constexpr const char *dsf_mime_types[] = {
 	"application/x-dsf",
 	"audio/x-dsf",
 	"audio/x-dsd",

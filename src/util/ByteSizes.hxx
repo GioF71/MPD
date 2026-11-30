@@ -5,9 +5,9 @@
 
 #include <cstddef> // for std::size_t
 
-static constexpr std::size_t KIBI = 1024;
-static constexpr std::size_t MEBI = 1024 * KIBI;
-static constexpr std::size_t GIBI = 1024 * MEBI;
+static constexpr std::size_t KIBI = 1024uz;
+static constexpr std::size_t MEBI = 1024uz * KIBI;
+static constexpr std::size_t GIBI = 1024uz * MEBI;
 
 static constexpr std::size_t
 operator""_KiB(unsigned long long n) noexcept

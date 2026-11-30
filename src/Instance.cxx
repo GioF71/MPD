@@ -4,11 +4,14 @@
 #include "config.h"
 #include "Instance.hxx"
 #include "Partition.hxx"
+#include "PlaylistDirectory.hxx"
+#include "PlaylistError.hxx"
 #include "protocol/IdleFlags.hxx"
 #include "StateFile.hxx"
 #include "Stats.hxx"
 #include "client/List.hxx"
 #include "input/cache/Manager.hxx"
+#include "output/Control.hxx"
 
 #ifdef ENABLE_CURL
 #include "RemoteTagCache.hxx"
@@ -68,7 +71,7 @@ Instance::OnStateModified() noexcept
 }
 
 Partition *
-Instance::FindPartition(const char *name) noexcept
+Instance::FindPartition(const std::string_view name) noexcept
 {
 	for (auto &partition : partitions)
 		if (partition.name == name)
@@ -91,20 +94,19 @@ Instance::DeletePartition(Partition &partition) noexcept
 	}
 }
 
-AudioOutputControl *
-Instance::FindOutput(std::string_view name,
-		     Partition &excluding_partition) noexcept
+Partition *
+Instance::FindOwningPartition(AudioOutputControl &ao) noexcept
 {
-	for (auto &partition : partitions) {
-		if (&partition == &excluding_partition)
-			continue;
+	return static_cast<Partition *>(ao.GetMixerListener());
+}
 
-		auto *output = partition.outputs.FindByName(name);
-		if (output != nullptr && !output->IsDummy())
-			return output;
-	}
+PlaylistDirectory &
+Instance::GetStoredPlaylistsOrThrow() const
+{
+	if (!stored_playlists)
+		throw PlaylistError{PlaylistResult::DISABLED, "Stored playlists are disabled"};
 
-	return nullptr;
+	return *stored_playlists;
 }
 
 #ifdef ENABLE_DATABASE

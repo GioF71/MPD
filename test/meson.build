@@ -4,12 +4,15 @@ gtest_dep = dependency('gtest', main: true,
 
 subdir('util')
 subdir('uri')
+subdir('co')
 subdir('io')
 subdir('net')
 subdir('time')
 subdir('tag')
 subdir('playlist')
 subdir('upnp')
+subdir('alsa')
+subdir('sqlite')
 
 executable(
   'read_conf',

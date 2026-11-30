@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#ifndef MPD_PARTITION_HXX
-#define MPD_PARTITION_HXX
+#pragma once
 
 #include "event/MaskMonitor.hxx"
 #include "queue/Playlist.hxx"
@@ -13,12 +12,16 @@
 #include "player/Control.hxx"
 #include "player/Listener.hxx"
 #include "protocol/RangeArg.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "util/IntrusiveList.hxx"
 #include "ReplayGainMode.hxx"
 #include "SingleMode.hxx"
 #include "ConsumeMode.hxx"
 #include "Chrono.hxx"
-#include "config.h"
+
+#ifdef ENABLE_DBUS
+#include "io/UniqueFileDescriptor.hxx"
+#endif
 
 #include <string>
 #include <memory>
@@ -67,6 +70,14 @@ struct Partition final : QueueListener, PlayerListener, MixerListener {
 	PlayerControl pc;
 
 	ReplayGainMode replay_gain_mode = ReplayGainMode::OFF;
+
+#ifdef ENABLE_DBUS
+	UniqueFileDescriptor inhibit_idle_fd;
+#endif
+
+#ifdef ENABLE_DBUS
+	bool inhibit_idle_error = false;
+#endif
 
 	[[nodiscard]]
 	Partition(Instance &_instance,
@@ -162,6 +173,10 @@ struct Partition final : QueueListener, PlayerListener, MixerListener {
 
 	void Stop() noexcept {
 		playlist.Stop(pc);
+	}
+
+	void PlayAny() {
+		return playlist.PlayAny(pc);
 	}
 
 	void PlayPosition(int position) {
@@ -287,5 +302,3 @@ private:
 	/* callback for #global_events */
 	void OnGlobalEvent(unsigned mask) noexcept;
 };
-
-#endif

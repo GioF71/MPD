@@ -5,7 +5,7 @@
 #pragma once
 
 #include "AllocatedSocketAddress.hxx"
-#include "Features.hxx"
+#include "net/Features.hxx"
 
 #include <cstdint>
 #include <utility>

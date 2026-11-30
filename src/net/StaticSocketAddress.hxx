@@ -4,7 +4,7 @@
 #pragma once
 
 #include "SocketAddress.hxx" // IWYU pragma: export
-#include "Features.hxx"
+#include "net/Features.hxx" // for HAVE_TCP, HAVE_UN
 
 #include <cassert>
 
@@ -26,6 +26,9 @@ private:
 	struct sockaddr_storage address;
 
 public:
+	/**
+	 * Leave the object uninitialized.
+	 */
 	constexpr StaticSocketAddress() noexcept = default;
 
 	explicit StaticSocketAddress(SocketAddress src) noexcept {
@@ -94,9 +97,16 @@ public:
 		address.ss_family = AF_UNSPEC;
 	}
 
+	[[gnu::pure]]
+	bool IsValid() const noexcept {
+		return static_cast<const SocketAddress>(*this).IsValid();
+	}
+
+#ifdef HAVE_TCP
 	constexpr bool IsInet() const noexcept {
 		return GetFamily() == AF_INET || GetFamily() == AF_INET6;
 	}
+#endif // HAVE_TCP
 
 #ifdef HAVE_UN
 	/**

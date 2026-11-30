@@ -3,12 +3,13 @@
 
 #include "ChannelsConverter.hxx"
 #include "PcmChannels.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "lib/fmt/AudioFormatFormatter.hxx"
 #include "lib/fmt/RuntimeError.hxx"
 #include "util/SpanCast.hxx"
-#include "config.h" // for ENABLE_DSD
 
 #include <cassert>
+#include <utility> // for std::unreachable()
 
 void
 PcmChannelsConverter::Open(SampleFormat _format,
@@ -48,15 +49,13 @@ PcmChannelsConverter::Convert(std::span<const std::byte> src) noexcept
 	switch (format) {
 	case SampleFormat::UNDEFINED:
 	case SampleFormat::S8:
-		assert(false);
-		gcc_unreachable();
+		std::unreachable();
 
 	case SampleFormat::DSD:
 #ifdef ENABLE_DSD
 		return pcm_convert_channels_dsd(buffer, dest_channels, src_channels, src);
 #else
-		assert(false);
-		gcc_unreachable();
+		std::unreachable();
 #endif
 
 	case SampleFormat::S16:
@@ -80,6 +79,5 @@ PcmChannelsConverter::Convert(std::span<const std::byte> src) noexcept
 								FromBytesStrict<const float>(src)));
 	}
 
-	assert(false);
-	gcc_unreachable();
+	std::unreachable();
 }

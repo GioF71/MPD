@@ -6,7 +6,7 @@
 #include "Silence.hxx"
 #include "Traits.hxx"
 #include "Validate.hxx"
-#include "config.h" // for ENABLE_DSD
+#include "pcm/Features.h" // for ENABLE_DSD
 
 #include <array>
 #include <algorithm>

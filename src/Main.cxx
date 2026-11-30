@@ -5,10 +5,10 @@
 #include "Main.hxx"
 #include "Instance.hxx"
 #include "CommandLine.hxx"
+#include "PlaylistDirectory.hxx"
 #include "PlaylistFile.hxx"
 #include "MusicChunk.hxx"
 #include "StateFile.hxx"
-#include "Mapper.hxx"
 #include "Permission.hxx"
 #include "Listen.hxx"
 #include "client/Config.hxx"
@@ -27,6 +27,7 @@
 #include "event/Call.hxx"
 #include "fs/AllocatedPath.hxx"
 #include "fs/Config.hxx"
+#include "fs/glue/CheckFile.hxx" // for CheckDirectoryReadable()
 #include "playlist/PlaylistRegistry.hxx"
 #include "zeroconf/Glue.hxx"
 #include "decoder/DecoderList.hxx"
@@ -54,6 +55,7 @@
 #include "unix/Daemon.hxx"
 #endif
 
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #ifdef ENABLE_DATABASE
 #include "db/update/Service.hxx"
 #include "db/Configured.hxx"
@@ -74,6 +76,7 @@
 #include "sticker/Database.hxx"
 #endif
 
+#include "archive/Features.h" // for ENABLE_ARCHIVE
 #ifdef ENABLE_ARCHIVE
 #include "archive/ArchiveList.hxx"
 #endif
@@ -141,7 +144,7 @@ glue_daemonize_init(const CommandLineOptions &options,
 #endif
 
 static void
-glue_mapper_init(const ConfigData &config)
+glue_mapper_init(Instance &instance, const ConfigData &config)
 {
 	auto playlist_directory = config.GetPath(ConfigOption::PLAYLIST_DIR);
 
@@ -153,7 +156,10 @@ glue_mapper_init(const ConfigData &config)
 								  "playlists");
 #endif
 
-	mapper_init(std::move(playlist_directory));
+	if (playlist_directory != nullptr) {
+		CheckDirectoryReadable(playlist_directory);
+		instance.stored_playlists = std::make_unique<PlaylistDirectory>(std::move(playlist_directory));
+	}
 }
 
 #ifdef ENABLE_DATABASE
@@ -376,7 +382,7 @@ MainConfigured(const CommandLineOptions &options,
 	ConfigureFS(raw_config);
 	AtScopeExit() { DeinitFS(); };
 
-	glue_mapper_init(raw_config);
+	glue_mapper_init(instance, raw_config);
 
 	initPermissions(raw_config);
 	spl_global_init(raw_config);
@@ -398,11 +404,14 @@ MainConfigured(const CommandLineOptions &options,
 
 	command_init();
 
+	instance.outputs.Configure(instance.io_thread.GetEventLoop(),
+				   instance.rtio_thread.GetEventLoop(),
+				   raw_config,
+				   partition_config.player.replay_gain);
+
+	instance.partitions.front().outputs.AcquireAll(instance.partitions.front().replay_gain_mode);
+
 	for (auto &partition : instance.partitions) {
-		partition.outputs.Configure(instance.io_thread.GetEventLoop(),
-					    instance.rtio_thread.GetEventLoop(),
-					    raw_config,
-					    partition_config.player.replay_gain);
 		partition.UpdateEffectiveReplayGainMode();
 	}
 
@@ -422,6 +431,10 @@ MainConfigured(const CommandLineOptions &options,
 
 #ifdef ENABLE_DAEMON
 	daemonize_commit();
+#endif
+
+#ifdef ENABLE_DBUS
+	instance.inhibit_idle = raw_config.GetBool(ConfigOption::INHIBIT_IDLE, false);
 #endif
 
 #ifndef ANDROID
@@ -564,16 +577,8 @@ LoadConfigFile(JNIEnv *env, ConfigData &config)
 {
 	/* try loading mpd.conf from
 	   "Android/data/org.musicpd/files/mpd.conf" (the app specific
-	   data directory) first */
+	   data directory) */
 	if (const auto dir = context->GetExternalFilesDir(env);
-	    !dir.IsNull() &&
-	    TryReadConfigFile(config, dir / Path::FromFS("mpd.conf")))
-		return;
-
-	/* if that fails, attempt to load "mpd.conf" from the root of
-	   the SD card (pre-0.23.9, ceases to work since Android
-	   12) */
-	if (const auto dir = Environment::getExternalStorageDirectory(env);
 	    !dir.IsNull())
 		TryReadConfigFile(config, dir / Path::FromFS("mpd.conf"));
 }

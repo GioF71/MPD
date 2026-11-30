@@ -152,6 +152,62 @@ TEST(IntrusiveHashSet, Multi)
 	ASSERT_EQ(set.find(b), set.end());
 }
 
+TEST(IntrusiveHashSet, ForEachKey)
+{
+	IntItem a{1}, b{2}, c{3}, d{1}, e{1};
+
+	IntrusiveHashSet<IntItem, 3,
+			 IntrusiveHashSetOperators<IntItem, std::identity,
+						   IntItem::Hash,
+						   IntItem::Equal>> set;
+
+	set.insert(a);
+	set.insert(b);
+	set.insert(c);
+	set.insert(d);
+	set.insert(e);
+
+	/* key with multiple matches */
+	{
+		std::size_t count = 0;
+		set.for_each_key(1, [&count](const IntItem &item) {
+			ASSERT_EQ(item.value, 1);
+			++count;
+		});
+		ASSERT_EQ(count, 3U);
+	}
+
+	/* key with single match */
+	{
+		std::size_t count = 0;
+		set.for_each_key(2, [&count](const IntItem &item) {
+			ASSERT_EQ(item.value, 2);
+			++count;
+		});
+		ASSERT_EQ(count, 1U);
+	}
+
+	/* key with no matches */
+	{
+		std::size_t count = 0;
+		set.for_each_key(42, [&count]([[maybe_unused]] const IntItem &item) {
+			++count;
+		});
+		ASSERT_EQ(count, 0U);
+	}
+
+	/* const overload */
+	{
+		const auto &cset = set;
+		std::size_t count = 0;
+		cset.for_each_key(1, [&count](const IntItem &item) {
+			ASSERT_EQ(item.value, 1);
+			++count;
+		});
+		ASSERT_EQ(count, 3U);
+	}
+}
+
 TEST(IntrusiveHashSet, Tag)
 {
 	struct A {};
@@ -221,4 +277,52 @@ TEST(IntrusiveHashSet, Tag)
 
 	EXPECT_FALSE(a.empty());
 	EXPECT_TRUE(b.empty());
+}
+
+/**
+ * safe_remove_and_dispose_key_if() moves all matching items to a
+ * temporary list before disposing them, so the disposer may manipulate
+ * the container - something remove_and_dispose_key_if() (disposing while
+ * iterating the live bucket) does not allow.
+ */
+TEST(IntrusiveHashSet, SafeRemoveAndDisposeKeyIf)
+{
+	IntItem a{1}, b{1}, c{1}, d{2};
+
+	IntrusiveHashSet<IntItem, 3,
+			 IntrusiveHashSetOperators<IntItem, std::identity,
+						   IntItem::Hash,
+						   IntItem::Equal>> set;
+	set.insert(a);
+	set.insert(b);
+	set.insert(c);
+	set.insert(d);
+
+	std::size_t disposed = 0;
+
+	/* remove the value-1 items that match the predicate (a and c,
+	   but not b); the disposer erases the surviving same-bucket
+	   item b, which would corrupt remove_and_dispose_key_if()'s
+	   iteration of the live bucket */
+	const std::size_t n = set.safe_remove_and_dispose_key_if(
+		a,
+		[&b](const IntItem &i){ return &i != &b; },
+		[&](IntItem *){
+			++disposed;
+			if (b.is_linked())
+				set.erase(set.iterator_to(b));
+		});
+
+	EXPECT_EQ(n, std::size_t(2));
+	EXPECT_EQ(disposed, std::size_t(2));
+
+	/* a and c were disposed, b was erased by the disposer */
+	EXPECT_FALSE(a.is_linked());
+	EXPECT_FALSE(b.is_linked());
+	EXPECT_FALSE(c.is_linked());
+	EXPECT_EQ(set.find(a), set.end());
+
+	/* the item in the other bucket is untouched */
+	EXPECT_TRUE(d.is_linked());
+	EXPECT_NE(set.find(d), set.end());
 }

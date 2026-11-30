@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "QueueCommands.hxx"
 #include "PositionArg.hxx"
 #include "Request.hxx"
 #include "protocol/RangeArg.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "db/DatabaseQueue.hxx"
 #include "db/Selection.hxx"
 #include "tag/ParseName.hxx"
@@ -291,7 +291,7 @@ ParseSortTag(const char *s)
 
 static CommandResult
 handle_playlist_match(Client &client, Request args, Response &r,
-		      bool fold_case)
+		      bool fold_case, bool strip_diacritics)
 {
 	RangeArg window = RangeArg::All();
 	if (args.size() >= 2 && StringIsEqual(args[args.size() - 2], "window")) {
@@ -318,7 +318,7 @@ handle_playlist_match(Client &client, Request args, Response &r,
 
 	SongFilter filter;
 	try {
-		filter.Parse(args, fold_case);
+		filter.Parse(args, fold_case, strip_diacritics);
 	} catch (...) {
 		r.Error(ACK_ERROR_ARG,
 			GetFullMessage(std::current_exception()).c_str());
@@ -339,13 +339,14 @@ handle_playlist_match(Client &client, Request args, Response &r,
 CommandResult
 handle_playlistfind(Client &client, Request args, Response &r)
 {
-	return handle_playlist_match(client, args, r, false);
+	return handle_playlist_match(client, args, r, false, false);
 }
 
 CommandResult
 handle_playlistsearch(Client &client, Request args, Response &r)
 {
-	return handle_playlist_match(client, args, r, true);
+	auto strip_diacritics = client.StringNormalizationEnabled(SN_STRIP_DIACRITICS);
+	return handle_playlist_match(client, args, r, true, strip_diacritics);
 }
 
 CommandResult

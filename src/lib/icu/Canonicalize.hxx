@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "config.h"
+#include "lib/icu/Features.h" // for HAVE_ICU
 
 #ifdef HAVE_ICU
 #define HAVE_ICU_CANONICALIZE
@@ -27,8 +27,9 @@ IcuCanonicalizeFinish() noexcept;
  * used):
  *
  * - case folding (optional)
+ * - diacritics stripping (optional)
  */
 AllocatedString
-IcuCanonicalize(std::string_view src, bool fold_case) noexcept;
+IcuCanonicalize(std::string_view src, bool fold_case, bool strip_diacritics) noexcept;
 
 #endif

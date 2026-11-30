@@ -3,6 +3,7 @@
 
 #include "DumpDecoderClient.hxx"
 #include "lib/fmt/AudioFormatFormatter.hxx"
+#include "lib/fmt/ExceptionFormatter.hxx"
 #include "decoder/DecoderAPI.hxx"
 #include "input/InputStream.hxx"
 #include "tag/Names.hxx"
@@ -10,6 +11,8 @@
 
 #include <unistd.h>
 #include <stdio.h>
+
+using std::string_view_literals::operator""sv;
 
 void
 DumpDecoderClient::Ready(const AudioFormat audio_format,
@@ -31,6 +34,12 @@ DumpDecoderClient::GetCommand() noexcept
 	return DecoderCommand::NONE;
 }
 
+bool
+DumpDecoderClient::IsStopRequested() const noexcept
+{
+	return false;
+}
+
 void
 DumpDecoderClient::CommandFinished() noexcept
 {
@@ -49,14 +58,24 @@ DumpDecoderClient::GetSeekFrame() noexcept
 }
 
 void
-DumpDecoderClient::SeekError() noexcept
+DumpDecoderClient::SeekError(std::exception_ptr &&error) noexcept
 {
+	fmt::print(stderr, "Seek error: {}\n"sv, error);
 }
 
 InputStreamPtr
 DumpDecoderClient::OpenUri(std::string_view uri)
 {
 	return InputStream::OpenReady(uri, mutex);
+}
+
+bool
+DumpDecoderClient::Seek(InputStream &is, offset_type new_offset) noexcept
+try {
+	is.LockSeek(new_offset);
+	return true;
+} catch (...) {
+	return false;
 }
 
 size_t
@@ -114,6 +133,9 @@ DumpReplayGainInfo(const ReplayGainInfo &info) noexcept
 {
 	DumpReplayGainTuple("album", info.album);
 	DumpReplayGainTuple("track", info.track);
+
+	if (info.fixed_gain != 0)
+		fmt::print(stderr, "fixed_gain={}\n", info.fixed_gain);
 }
 
 void

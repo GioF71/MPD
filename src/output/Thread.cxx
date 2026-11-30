@@ -18,8 +18,6 @@
 #include "util/ScopeExit.hxx"
 #include "Log.hxx"
 
-#include <cassert>
-
 #include <string.h>
 
 void
@@ -300,6 +298,10 @@ AudioOutputControl::PlayChunk(std::unique_lock<Mutex> &lock) noexcept
 		} catch (AudioOutputInterrupted) {
 			caught_interrupted = true;
 			return false;
+		} catch (AudioDeviceChanged) {
+			fail_timer.Reset();
+			InternalClose(false);
+			return false;
 		} catch (...) {
 			FmtError(output_domain,
 				 "Failed to play on {}: {}",
@@ -348,7 +350,7 @@ AudioOutputControl::InternalPlay(std::unique_lock<Mutex> &lock) noexcept
 			   give it a chance to refill the pipe before
 			   it runs empty */
 			const ScopeUnlock unlock{lock};
-			client.ChunksConsumed();
+			GetClient().ChunksConsumed();
 			n = 0;
 		}
 
@@ -357,7 +359,7 @@ AudioOutputControl::InternalPlay(std::unique_lock<Mutex> &lock) noexcept
 	} while (FillSourceOrClose());
 
 	const ScopeUnlock unlock{lock};
-	client.ChunksConsumed();
+	GetClient().ChunksConsumed();
 
 	return true;
 }
@@ -548,6 +550,10 @@ AudioOutputControl::Task() noexcept
 				   the actual playback */
 				if (source_state == SourceState::OPEN)
 					source.Cancel();
+				{
+					const ScopeUnlock unlock(mutex);
+					output->Cancel();
+				}
 				InternalPause(lock);
 			} else {
 				InternalClose(false);

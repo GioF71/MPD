@@ -23,6 +23,8 @@
 #include "tag/Handler.hxx"
 #include "DsdLib.hxx"
 
+using std::string_view_literals::operator""sv;
+
 struct DsdiffHeader {
 	DsdId id;
 	PackedBE64 size;
@@ -118,11 +120,11 @@ dsdiff_read_payload(DecoderClient *client, InputStream &is,
 static bool
 dsdiff_read_partial_payload(DecoderClient *client, InputStream &is,
 			    const DsdiffChunkHeader &header,
-			    std::span<std::byte> dest)
+			    std::span<std::byte> dest) noexcept
 {
 	return header.GetSize() >= dest.size() &&
 		decoder_read_full(client, is, dest) &&
-		dsdlib_skip(client, is, header.GetPaddedSize() - dest.size());
+		decoder_skip(client, is, header.GetPaddedSize() - dest.size());
 }
 
 /**
@@ -151,34 +153,34 @@ dsdiff_read_prop_snd(DecoderClient *client, InputStream &is,
 		    chunk_end_offset > end_offset)
 			return false;
 
-		if (header.id.Equals("FS  ")) {
+		if (header.id.Equals("FS  "sv)) {
 			uint32_t sample_rate;
 			if (!dsdiff_read_payload(client, is, header,
 						 ReferenceAsWritableBytes(sample_rate)))
 				return false;
 
 			metadata.sample_rate = FromBE32(sample_rate);
-		} else if (header.id.Equals("CHNL")) {
+		} else if (header.id.Equals("CHNL"sv)) {
 			uint16_t channels;
 			if (!dsdiff_read_partial_payload(client, is, header,
 							 ReferenceAsWritableBytes(channels)))
 				return false;
 
 			metadata.channels = FromBE16(channels);
-		} else if (header.id.Equals("CMPR")) {
+		} else if (header.id.Equals("CMPR"sv)) {
 			DsdId type;
 			if (!dsdiff_read_partial_payload(client, is, header,
 							 ReferenceAsWritableBytes(type)))
 				return false;
 
-			if (!type.Equals("DSD "))
+			if (!type.Equals("DSD "sv))
 				/* only uncompressed DSD audio data
 				   is implemented */
 				return false;
 		} else {
 			/* ignore unknown chunk */
 
-			if (!dsdlib_skip_to(client, is, chunk_end_offset))
+			if (!decoder_seek(client, is, chunk_end_offset))
 				return false;
 		}
 	}
@@ -200,11 +202,11 @@ dsdiff_read_prop(DecoderClient *client, InputStream &is,
 	    !dsdiff_read_id(client, is, prop_id))
 		return false;
 
-	if (prop_id.Equals("SND "))
+	if (prop_id.Equals("SND "sv))
 		return dsdiff_read_prop_snd(client, is, metadata, prop_size, end_offset);
 	else
 		/* ignore unknown PROP chunk */
-		return dsdlib_skip_to(client, is, end_offset);
+		return decoder_seek(client, is, end_offset);
 }
 
 static void
@@ -213,7 +215,7 @@ dsdiff_handle_native_tag(DecoderClient *client, InputStream &is,
 			 offset_type tagoffset,
 			 TagType type)
 {
-	if (!dsdlib_skip_to(client, is, tagoffset))
+	if (!decoder_seek(client, is, tagoffset))
 		return;
 
 	struct dsdiff_native_tag metatag;
@@ -255,7 +257,7 @@ dsdiff_read_metadata_extra(DecoderClient *client, InputStream &is,
 {
 
 	/* skip from DSD data to next chunk header */
-	if (!dsdlib_skip(client, is, metadata.chunk_size))
+	if (!decoder_skip(client, is, metadata.chunk_size))
 		return false;
 	if (!dsdiff_read_chunk_header(client, is, chunk_header))
 		return false;
@@ -276,29 +278,29 @@ dsdiff_read_metadata_extra(DecoderClient *client, InputStream &is,
 		offset_type chunk_size = chunk_header.GetSize();
 
 		/* DIIN chunk, is directly followed by other chunks  */
-		if (chunk_header.id.Equals("DIIN"))
+		if (chunk_header.id.Equals("DIIN"sv))
 			chunk_size = 0;
 
 		/* DIAR chunk - DSDIFF native tag for Artist */
-		if (chunk_header.id.Equals("DIAR")) {
+		if (chunk_header.id.Equals("DIAR"sv)) {
 			chunk_size = chunk_header.GetSize();
 			artist_offset = is.GetOffset();
 		}
 
 		/* DITI chunk - DSDIFF native tag for Title */
-		if (chunk_header.id.Equals("DITI")) {
+		if (chunk_header.id.Equals("DITI"sv)) {
 			chunk_size = chunk_header.GetSize();
 			title_offset = is.GetOffset();
 		}
 #ifdef ENABLE_ID3TAG
 		/* 'ID3 ' chunk, offspec. Used by sacdextract */
-		if (chunk_header.id.Equals("ID3 ")) {
+		if (chunk_header.id.Equals("ID3 "sv)) {
 			chunk_size = chunk_header.GetSize();
 			id3_offset = is.GetOffset();
 		}
 #endif
 
-		if (!dsdlib_skip(client, is, chunk_size))
+		if (!decoder_skip(client, is, chunk_size))
 			break;
 	} while (dsdiff_read_chunk_header(client, is, chunk_header));
 
@@ -335,8 +337,8 @@ dsdiff_read_metadata(DecoderClient *client, InputStream &is,
 {
 	DsdiffHeader header;
 	if (!decoder_read_full(client, is, ReferenceAsWritableBytes(header)) ||
-	    !header.id.Equals("FRM8") ||
-	    !header.format.Equals("DSD "))
+	    !header.id.Equals("FRM8"sv) ||
+	    !header.format.Equals("DSD "sv))
 		return false;
 
 	while (true) {
@@ -349,16 +351,16 @@ dsdiff_read_metadata(DecoderClient *client, InputStream &is,
 		if (AddOverflow(is.GetOffset(), chunk_size, chunk_end_offset))
 			return false;
 
-		if (chunk_header.id.Equals("PROP")) {
+		if (chunk_header.id.Equals("PROP"sv)) {
 			if (!dsdiff_read_prop(client, is, metadata,
 					      chunk_size, chunk_end_offset))
 					return false;
-		} else if (chunk_header.id.Equals("DSD ")) {
+		} else if (chunk_header.id.Equals("DSD "sv)) {
 			metadata.chunk_size = chunk_size;
 			return true;
 		} else {
 			/* ignore unknown chunk */
-			if (!dsdlib_skip_to(client, is, chunk_end_offset))
+			if (!decoder_seek(client, is, chunk_end_offset))
 				return false;
 		}
 	}
@@ -406,12 +408,16 @@ dsdiff_decode_chunk(DecoderClient &client, InputStream &is,
 				break;
 			}
 
-			if (dsdlib_skip_to(&client, is,
-					   start_offset + offset)) {
-				client.CommandFinished();
-				remaining_bytes = total_bytes - offset;
-			} else
-				client.SeekError();
+			try {
+				if (decoder_seek(&client, is,
+						 start_offset + offset)) {
+					client.CommandFinished();
+					remaining_bytes = total_bytes - offset;
+				} else
+					client.SeekError();
+			} catch (...) {
+				client.SeekError(std::current_exception());
+			}
 		}
 
 		/* see how much aligned data from the remaining chunk
@@ -496,12 +502,12 @@ dsdiff_scan_stream(InputStream &is, TagHandler &handler)
 	return true;
 }
 
-static const char *const dsdiff_suffixes[] = {
+static constexpr const char *dsdiff_suffixes[] = {
 	"dff",
 	nullptr
 };
 
-static const char *const dsdiff_mime_types[] = {
+static constexpr const char *dsdiff_mime_types[] = {
 	"application/x-dff",
 	"audio/x-dff",
 	"audio/x-dsd",

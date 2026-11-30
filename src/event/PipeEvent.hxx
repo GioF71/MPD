@@ -59,6 +59,10 @@ public:
 		event.SetReadyFlags(flags);
 	}
 
+	void ClearReadyFlags(unsigned flags) noexcept {
+		event.ClearReadyFlags(flags);
+	}
+
 	bool Schedule(unsigned flags) noexcept {
 		return event.Schedule(flags);
 	}
@@ -83,7 +87,27 @@ public:
 		event.CancelWrite();
 	}
 
+	void CancelOnlyRead() noexcept {
+		event.CancelOnlyRead();
+	}
+
+	void CancelOnlyWrite() noexcept {
+		event.CancelOnlyWrite();
+	}
+
 	void ScheduleImplicit() noexcept {
 		event.ScheduleImplicit();
+	}
+
+	void ScheduleAnyHangup() noexcept {
+		event.ScheduleAnyHangup();
+	}
+
+	bool IsReadPending() const noexcept {
+		return event.IsReadPending();
+	}
+
+	bool IsWritePending() const noexcept {
+		return event.IsWritePending();
 	}
 };

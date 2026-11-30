@@ -198,6 +198,12 @@ static constexpr struct {
 #if LIBMPDCLIENT_CHECK_VERSION(2,23,0)
 	{ TAG_SHOWMOVEMENT, MPD_TAG_SHOWMOVEMENT },
 #endif
+#if LIBMPDCLIENT_CHECK_VERSION(2,25,0)
+	{ TAG_DISCSUBTITLE, MPD_TAG_DISCSUBTITLE },
+#endif
+#if LIBMPDCLIENT_CHECK_VERSION(2,28,0)
+	{ TAG_RELEASETYPE, MPD_TAG_RELEASETYPE },
+#endif
 	{ TAG_NUM_OF_ITEM_TYPES, MPD_TAG_COUNT }
 };
 
@@ -263,8 +269,13 @@ ProxySong::ProxySong(const mpd_song *song)
 		added = std::chrono::system_clock::from_time_t(_added);
 #endif
 
+#if LIBMPDCLIENT_CHECK_VERSION(2,25,0)
+	start_time = SongTime::FromMS(mpd_song_get_start_ms(song));
+	end_time = SongTime::FromMS(mpd_song_get_end_ms(song));
+#else
 	start_time = SongTime::FromS(mpd_song_get_start(song));
 	end_time = SongTime::FromS(mpd_song_get_end(song));
+#endif
 
 	const auto *af = mpd_song_get_audio_format(song);
 	if (af != nullptr) {

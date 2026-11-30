@@ -65,10 +65,10 @@ UriStaysInsideDepth(std::string_view path, unsigned depth) noexcept
 static std::string_view
 SkipUriScheme(std::string_view uri) noexcept
 {
-	static constexpr auto schemes = std::array {
-		"http://", "https://",
-		"ftp://",
-		"smb://",
+	static constexpr std::array schemes{
+		"http://"sv, "https://"sv,
+		"ftp://"sv,
+		"smb://"sv,
 	};
 
 	for (const std::string_view scheme : schemes) {
@@ -115,7 +115,7 @@ UriSquashDotSegments(std::string_view uri) noexcept
 
 	std::string result;
 
-	int segskips = 0;
+	unsigned segskips = 0;
 	auto it = path.begin();
 	while (it != path.end()) {
 		if (*it == "..") {
@@ -128,11 +128,10 @@ UriSquashDotSegments(std::string_view uri) noexcept
 			continue;
 		}
 
-		result.insert(0, *it);
+		if (!result.empty())
+			result.insert(0, "/"sv);
 
-		if (it != path.begin()) {
-			result.insert(it->length(), "/");
-		}
+		result.insert(0, *it);
 
 		it++;
 	}

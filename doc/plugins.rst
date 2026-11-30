@@ -301,11 +301,6 @@ file
 
 Opens local files
 
-mms
----
-
-Plays streams with the MMS protocol using `libmms <https://launchpad.net/libmms>`_.
-
 .. _input_nfs:
 
 nfs
@@ -467,6 +462,26 @@ MIDI decoder based on `FluidSynth <http://www.fluidsynth.org/>`_.
      - The sample rate that shall be synthesized by the plugin. Defaults to 48000.
    * - **soundfont**
      - The absolute path of the soundfont file. Defaults to :file:`/usr/share/sounds/sf2/FluidR3_GM.sf2`.
+   * - **gain**
+     - The volume gain (FluidSynth setting ``synth.gain``).  FluidSynth's
+       default is 0.2.
+   * - **settings "NAME=VALUE ..."**
+     - A space-separated list of arbitrary `FluidSynth settings
+       <https://www.fluidsynth.org/api/fluidsettings.html>`_, like the
+       FluidSynth command-line option ``-o``.  Boolean settings accept
+       ``yes``/``no`` as well as ``1``/``0``.  Unknown settings and
+       invalid values are errors.
+
+Example which disables the chorus effect and makes the reverb room
+smaller:
+
+.. code-block:: none
+
+    decoder {
+      plugin "fluidsynth"
+      soundfont "/usr/share/sounds/sf2/FluidR3_GM.sf2"
+      settings "synth.chorus.active=no synth.reverb.room-size=0.4"
+    }
 
 gme
 ---
@@ -607,10 +622,48 @@ C64 SID decoder based on `libsidplayfp <https://sourceforge.net/projects/sidplay
    * - **basic**
      - Only libsidplayfp. Absolute path to basic rom image file.
 
+psgplay
+-------
+
+Decodes Atari SNDH files using `psgplay <https://github.com/frno7/psgplay>`_.
+
+   * - Setting
+     - Description
+   * - **default_songlength SECONDS**
+     - This is the default playing time in seconds, for songs without a duration. A value of 0 means play indefinitely.
+   * - **default_genre GENRE**
+     - Optional default genre for SNDH songs.
+
 sndfile
 -------
 
 Decodes WAV and AIFF files using `libsndfile <http://www.mega-nerd.com/libsndfile/>`_.
+
+vgmstream
+---------
+
+Decodes various video game music file formats using `vgmstream <https://vgmstream.org/>`_.
+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Setting
+     - Description
+   * - **ignore_loop yes|no**
+     - Ignore file loop points.
+   * - **force_loop yes|no**
+     - Loop the whole file if no loop points are present.
+   * - **really_force_loop yes|no**
+     - Loop the whole file even if loop points are present.
+   * - **ignore_fade yes|no**
+     - Don't fade out after looping.
+   * - **loop_count**
+     - The number of times to loop. Fractional values are allowed. Defaults to 2.
+   * - **fade_time**
+     - The fade period after the target loop count. Defaults to 10.
+   * - **fade_delay**
+     - The fade delay after the target loop count. Defaults to 0.
 
 
 vorbis
@@ -928,11 +981,12 @@ The according hardware mixer plugin understands the following settings:
    * - Setting
      - Description
    * - **mixer_device DEVICE**
-     - Sets the ALSA mixer (control) device name, defaulting to
-       "default" which lets ALSA pick a value (usually the first
-       sound card).  This is not derived from the ``device``
-       setting; if ``device`` refers to a different sound card, you
-       must set ``mixer_device`` explicitly.
+     - Sets the ALSA mixer (control) device name.  By default, the
+       sound card of the ``device`` setting is used (e.g.
+       :samp:`hw:Intel` for :samp:`hw:CARD=Intel,DEV=0`); if that
+       cannot be determined (e.g. for PipeWire/PulseAudio devices)
+       or if ``device`` is not set, the default is "default", which
+       lets ALSA pick a value (usually the first sound card).
 
        Unlike ``device``, this is the name of a sound card, not of a
        PCM device: e.g. :samp:`hw:Intel` (or :samp:`hw:CARD=Intel`,
@@ -1205,8 +1259,16 @@ Connect to a `PipeWire <https://pipewire.org/>`_ server.  Requires
    * - **remote NAME**
      - The name of the remote to connect to.  The default is
        ``pipewire-0``.
+   * - **reconnect_stream yes|no**
+     - Try to reconnect the PipeWire stream when the sink is removed.
+       The default is ``yes``.
    * - **dsd yes|no**
      - Enable DSD playback.  This requires PipeWire 0.38.
+   * - **close_on_pause yes|no**
+     - Close the PipeWire stream while playback is paused?  This
+       allows other applications to use the sink while MPD is
+       paused, e.g. during native DSD playback, where the stream
+       occupies the sink exclusively.  The default is ``no``.
 
 .. _pulse_plugin:
 
@@ -1294,8 +1356,9 @@ sles
 
 Plugin using the `OpenSL ES <https://www.khronos.org/opensles/>`__
 audio API.  Its primary use is local playback on Android, where
-:ref:`ALSA <alsa_plugin>` is not available.  It supports 16 bit and
-floating point samples.
+:ref:`ALSA <alsa_plugin>` is not available.  It supports 16 bit, 32
+bit and floating point samples; 24 bit samples are converted to 32
+bit (losslessly).
 
 .. list-table::
    :widths: 20 80
@@ -1351,6 +1414,79 @@ The "Solaris" plugin runs only on SUN Solaris, and plays via /dev/audio.
      - Description
    * - **device PATH**
      - Sets the path of the audio device, defaults to /dev/audio.
+
+
+tinyalsa
+--------
+
+The `tinyalsa <https://github.com/tinyalsa/tinyalsa>`_ plugin
+accesses the ALSA kernel interface directly using the tinyalsa
+library (version 2.0 or newer) instead of libasound.  It is a
+lightweight alternative to the :ref:`alsa <alsa_plugin>` plugin for
+embedded systems.  It supports only hardware devices: there is no
+ALSA configuration, and no software plugins such as ``dmix`` or
+``plughw``; MPD converts the audio to a format supported by the
+hardware.  Pausing playback closes the device.
+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Setting
+     - Description
+   * - **card NUMBER**
+     - The number of the sound card (see :file:`/proc/asound/cards`).
+       The default is 0.
+   * - **device NUMBER**
+     - The number of the PCM device on that sound card.  The default
+       is 0.
+   * - **buffer_time US**
+     - Sets the device's buffer time in microseconds.  The default is
+       500000 (half a second).
+   * - **period_time US**
+     - Sets the device's period time in microseconds.  The default is
+       a quarter of the buffer time.
+
+The according hardware mixer plugin uses a mixer control of the
+sound card specified by ``card``.  It understands the following
+settings:
+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Setting
+     - Description
+   * - **mixer_control NAME**
+     - The name of an integer mixer control.  Unlike the ``alsa``
+       plugin, this is the full name of the control as listed by
+       :samp:`tinymix -D {CARD}` or :samp:`amixer -c {CARD}
+       controls`.  There is no default; without this setting, there
+       is no hardware mixer.
+   * - **mixer_index NUMBER**
+     - If there is more than one control with the same name, this
+       chooses one of them.  Defaults to 0 (the first one).
+
+The volume is mapped linearly to the raw value of the mixer control
+(there is no decibel mapping like in the ``alsa`` plugin), and volume
+changes by other programs are not announced to MPD clients
+immediately.
+
+Some controls are not implemented by the hardware, but were created
+by alsa-lib's ``softvol`` plugin (often named "PCM Playback Volume").
+These have no effect with tinyalsa.  If the sound card has no
+hardware volume control, use ``mixer_type "software"`` instead.
+
+Example::
+
+  audio_output {
+    type "tinyalsa"
+    name "Speaker"
+    card "1"
+    device "0"
+    mixer_type "hardware"
+    mixer_control "Speaker Playback Volume"
+  }
 
 
 wasapi

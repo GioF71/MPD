@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "LocateUri.hxx"
 #include "Length.hxx"
 #include "PlaylistAny.hxx"
@@ -10,6 +9,7 @@
 #include "SongPrint.hxx"
 #include "song/DetachedSong.hxx"
 #include "song/LightSong.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "input/Error.hxx"
 #include "fs/Traits.hxx"
 #include "thread/Mutex.hxx"
@@ -61,6 +61,7 @@ try {
 #ifdef ENABLE_DATABASE
 					  partition.instance.storage,
 #endif
+					  partition.instance.GetStoredPlaylists(),
 					  mutex);
 	if (playlist == nullptr)
 		throw PlaylistError::NoSuchList();

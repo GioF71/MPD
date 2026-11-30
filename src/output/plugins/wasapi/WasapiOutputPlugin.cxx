@@ -7,6 +7,7 @@
 #include "ForMixer.hxx"
 #include "AudioClient.hxx"
 #include "Device.hxx"
+#include "DeviceNotification.hxx"
 #include "PropertyStore.hxx"
 #include "output/OutputAPI.hxx"
 #include "lib/icu/Win32.hxx"
@@ -15,6 +16,7 @@
 #include "mixer/plugins/WasapiMixerPlugin.hxx"
 #include "output/Error.hxx"
 #include "pcm/Export.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "thread/Cond.hxx"
 #include "thread/Mutex.hxx"
 #include "thread/Name.hxx"
@@ -31,13 +33,13 @@
 #include "win32/ComWorker.hxx"
 #include "win32/HResult.hxx"
 #include "Log.hxx"
-#include "config.h"
 
 #include <algorithm>
 #include <cinttypes>
 #include <cmath>
 #include <new> // for std::hardware_destructive_interference_size
 #include <optional>
+#include <utility> // for std::unreachable()
 #include <variant>
 
 #include <audioclient.h>
@@ -70,7 +72,7 @@ GetChannelMask(const uint8_t channels) noexcept
 	case 8:
 		return KSAUDIO_SPEAKER_7POINT1_SURROUND;
 	default:
-		gcc_unreachable();
+		std::unreachable();
 	}
 }
 
@@ -169,6 +171,17 @@ SetDSDFallback(AudioFormat &audio_format) noexcept
 
 } // namespace
 
+/**
+ * Renders audio from a ring buffer into a WASAPI endpoint buffer.
+ * To avoid pops, the client is started only when the endpoint buffer
+ * can be filled completely (see Push()), after flushing whatever is
+ * left over from a previous Stop() (see Work()).
+ *
+ * When the buffered audio is discarded, the client is stopped and
+ * started again by Push().
+ *
+ * https://learn.microsoft.com/en-us/windows/win32/coreaudio/rendering-a-stream
+ */
 class WasapiOutputThread {
 	Thread thread{BIND_THIS_METHOD(Work)};
 	WinEvent event;
@@ -186,6 +199,7 @@ class WasapiOutputThread {
 	const UINT32 frame_size;
 	const UINT32 buffer_size_in_frames;
 	const bool is_exclusive;
+	HANDLE device_event;
 
 	/**
 	 * This flag is only used by the calling thread
@@ -223,10 +237,11 @@ public:
 			   IAudioClient &_client,
 			   ComPtr<IAudioRenderClient> &&_render_client,
 			   const UINT32 _frame_size, const UINT32 _buffer_size_in_frames,
-			   bool _is_exclusive)
+			   bool _is_exclusive, HANDLE _device_event)
 		:data_poped(_data_poped), client(_client),
 		 render_client(std::move(_render_client)), frame_size(_frame_size),
 		 buffer_size_in_frames(_buffer_size_in_frames), is_exclusive(_is_exclusive),
+		 device_event(_device_event),
 		 ring_buffer(_buffer_size_in_frames * 4 * _frame_size)
 	{
 		SetEventHandle(client, event.handle());
@@ -259,7 +274,14 @@ public:
 		std::size_t consumed = ring_buffer.WriteFrom(input);
 
 		if (!playing) {
-			playing = true;
+			/* Don't start playback until the endpoint
+			   buffer can be filled completely, or the
+			   device will play a short burst of audio
+			   followed by silence */
+			if (ring_buffer.ReadAvailable() <
+			    buffer_size_in_frames * frame_size) {
+				return consumed;
+			}
 			Play();
 		}
 
@@ -278,6 +300,13 @@ public:
 			return true;
 
 		CheckException();
+
+		if (!playing) {
+			/* start playback, or the data would never
+			   be consumed */
+			Play();
+		}
+
 		Wait();
 		CheckException();
 
@@ -290,6 +319,12 @@ public:
 	 * because only the consumer thread is allowed to do that.
 	 */
 	void Cancel() noexcept {
+		/* the client is started again by Push() */
+		playing = false;
+
+		assert(status.load() != Status::FINISH);
+		status.store(Status::PAUSE);
+
 		cancel.store(true);
 		event.Set();
 
@@ -321,6 +356,16 @@ public:
 	}
 
 private:
+	/**
+	 * Stop the client; must be called on the worker thread while
+	 * started is true.  Anything left in the endpoint buffer is
+	 * flushed later, just before the client gets started again.
+	 */
+	void HaltClient() {
+		Stop(client);
+		started = false;
+	}
+
 	/**
 	 * Has the worker thread consumed all data?  To be called by
 	 * the producer (#OutputThread), which is the only one adding
@@ -385,11 +430,16 @@ class WasapiOutput final : public AudioOutput {
 	Mutex com_worker_mutex;
 
 	std::shared_ptr<COMWorker> com_worker;
+	ComPtr<IMMDeviceEnumerator> device_enumerator;
 	ComPtr<IMMDevice> device;
 	ComPtr<IAudioClient> client;
 	WAVEFORMATEXTENSIBLE device_format;
 	std::optional<WasapiOutputThread> thread;
 	std::optional<PcmExport> pcm_export;
+
+	/* Device change notification state */
+	WinEvent device_event;
+	ComPtr<IMMNotificationClient> notification;
 
 public:
 	static AudioOutput *Create(EventLoop &, const ConfigBlock &block);
@@ -402,13 +452,40 @@ public:
 
 	void Enable() override {
 		auto new_com_worker = std::make_shared<COMWorker>();
-		new_com_worker->Async([&]() { ChooseDevice(); }).get();
+		new_com_worker->Async([&]() {
+			ChooseDevice();
+
+			/* Create a device enumerator and register an
+			   IMMNotificationClient.  Default devices
+			   need OnDefaultDeviceChanged to switch to
+			   new devices, and explicit devices need
+			   OnDeviceStateChanged to detect
+			   reconnects. */
+			device_enumerator.CoCreateInstance(
+				__uuidof(MMDeviceEnumerator),
+				nullptr, CLSCTX_INPROC_SERVER);
+			if (device_enumerator) {
+				notification = ComPtr<IMMNotificationClient>(
+					new WasapiDeviceNotification(device_event.handle(),
+								      !device_config.empty()));
+				device_enumerator->RegisterEndpointNotificationCallback(notification.get());
+			}
+		}).get();
 
 		const std::lock_guard lock{com_worker_mutex};
 		com_worker = std::move(new_com_worker);
 	}
 	void Disable() noexcept override {
-		com_worker->Async([&]() { DoDisable(); }).get();
+		com_worker->Async([&]() {
+			/* Unregister the notification before
+			   releasing the enumerator. */
+			if (notification) {
+				device_enumerator->UnregisterEndpointNotificationCallback(notification.get());
+				notification.reset();
+			}
+			device_enumerator.reset();
+			DoDisable();
+		}).get();
 
 		const std::lock_guard lock{com_worker_mutex};
 		com_worker.reset();
@@ -507,13 +584,26 @@ try {
 	};
 
 	while (true) {
-		event.Wait();
+		HANDLE handles[2] = { event.handle(), device_event };
+		DWORD wait_result = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+
+		if (wait_result == WAIT_OBJECT_0 + 1) {
+			/* Audio device changed; the output framework
+			   will reopen on the new device. */
+			throw AudioDeviceChanged{};
+		}
 
 		if (cancel.load()) {
+			/* stop the client, or it would keep playing
+			   the discarded audio; Push() starts it again */
+			if (started)
+				HaltClient();
+
 			ring_buffer.Discard();
 			cancel.store(false);
 			empty.store(true);
 			InterruptWaiter();
+			continue;
 		}
 
 		Status current_state = status.load();
@@ -524,16 +614,8 @@ try {
 			return;
 
 		case Status::PAUSE:
-			if (!started)
-				/* don't bother starting the
-				   IAudioClient if we're paused */
-				continue;
-
-			/* stop the IAudioClient while paused; it will
-			   be restarted as soon as we're asked to
-			   resume playback */
-			Stop(client);
-			started = false;
+			if (started)
+				HaltClient();
 			continue;
 
 		case Status::PLAY:
@@ -542,14 +624,17 @@ try {
 
 		UINT32 write_in_frames = buffer_size_in_frames;
 
+		/* Flush anything left over from a previous Stop(); the
+		   padding check below needs zero padding, or we would
+		   neither render nor start.  Do not do this directly
+		   after Stop(). */
+		if (!started)
+			Reset(client);
+
 		if (!is_exclusive) {
 			UINT32 data_in_frames =
 				GetCurrentPaddingFrames(client);
 			if (data_in_frames >= buffer_size_in_frames) {
-				/* the buffer is still full (e.g. after
-				   resuming from pause); just make
-				   sure the client is started */
-				StartClient();
 				continue;
 			}
 			write_in_frames -= data_in_frames;
@@ -627,12 +712,13 @@ WasapiOutput::DoOpen(AudioFormat &audio_format)
 	   that) */
 	pcm_export.reset();
 
-	/* "device" may be nullptr if a previous ChooseDevice() call
-	   has failed */
-	if (!device || GetState(*device) != DEVICE_STATE_ACTIVE) {
-		device.reset();
-		ChooseDevice();
-	}
+	/* Always re-enumerate because the auto-reset device_event
+	   is consumed by the worker thread's
+	   WaitForMultipleObjects before DoOpen gets a chance to
+	   check it. */
+	device.reset();
+	ChooseDevice();
+	ResetEvent(device_event.handle());
 
 	client = Activate<IAudioClient>(*device);
 
@@ -760,7 +846,8 @@ WasapiOutput::DoOpen(AudioFormat &audio_format)
 	const UINT32 buffer_size_in_frames = GetBufferSizeInFrames(*client);
 
 	thread.emplace(data_poped, *client, std::move(render_client), FrameSize(),
-		       buffer_size_in_frames, is_exclusive);
+		       buffer_size_in_frames, is_exclusive,
+		       device_event.handle());
 
 	paused = false;
 }

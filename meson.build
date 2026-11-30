@@ -1,17 +1,17 @@
 project(
   'mpd',
   ['c', 'cpp'],
-  version: '0.24.20',
-  meson_version: '>= 1.0',
+  version: '0.25',
+  meson_version: '>= 1.2',
   default_options: [
     'c_std=c11',
     'build.c_std=c11',
-    'cpp_std=c++20',
-    'build.cpp_std=c++20',
+    'cpp_std=c++23',
+    'build.cpp_std=c++23',
     'warning_level=3',
 
-    'fmt:cpp_std=c++20',
-    'gtest:cpp_std=c++20',
+    'fmt:cpp_std=c++23',
+    'gtest:cpp_std=c++23',
 
     # If we build those libraries as Meson subproject, they shall be
     # linked statically into the MPD executable.
@@ -116,17 +116,17 @@ version_cxx = vcs_tag(input: 'src/GitVersion.cxx', output: 'GitVersion.cxx')
 compiler = meson.get_compiler('cpp')
 c_compiler = meson.get_compiler('c')
 
-if compiler.get_id() == 'gcc' and compiler.version().version_compare('<12')
-  warning('Your GCC version is too old.  You need at least version 12.')
-elif compiler.get_id() == 'clang' and compiler.version().version_compare('<14')
-  warning('Your clang version is too old.  You need at least version 14.')
+if compiler.get_id() == 'gcc' and compiler.version().version_compare('<14')
+  warning('Your GCC version is too old.  You need at least version 14.')
+elif compiler.get_id() == 'clang' and compiler.version().version_compare('<19')
+  warning('Your clang version is too old.  You need at least version 19.')
 endif
 
 version_conf = configuration_data()
 version_conf.set_quoted('PACKAGE', meson.project_name())
 version_conf.set_quoted('PACKAGE_NAME', meson.project_name())
 version_conf.set_quoted('VERSION', meson.project_version())
-version_conf.set_quoted('PROTOCOL_VERSION', '0.24.0')
+version_conf.set_quoted('PROTOCOL_VERSION', '0.25.0')
 configure_file(output: 'Version.h', configuration: version_conf)
 
 conf = configuration_data()
@@ -301,13 +301,7 @@ conf.set('ENABLE_DAEMON', enable_daemon)
 conf.set('HAVE_GETPWNAM_R', compiler.has_function('getpwnam_r'))
 conf.set('HAVE_INITGROUPS', compiler.has_function('initgroups'))
 conf.set('HAVE_FNMATCH', compiler.has_function('fnmatch'))
-
-# Explicitly exclude Windows in this check because
-# https://github.com/mesonbuild/meson/issues/3672 (reported in 2018,
-# still not fixed in 2020) causes Meson to believe it exists, because
-# __builtin_strndup() exists (but strndup() still cannot be used).
-conf.set('HAVE_STRNDUP', not is_windows and compiler.has_function('strndup', prefix: '#define _GNU_SOURCE\n#include <string.h>'))
-
+conf.set('HAVE_STRNDUP', compiler.has_function('strndup', prefix: '#define _GNU_SOURCE\n#include <string.h>'))
 conf.set('HAVE_STRCASESTR', compiler.has_function('strcasestr'))
 
 conf.set('HAVE_PRCTL', is_linux)
@@ -321,12 +315,9 @@ if not get_option('syslog').disabled()
 endif
 
 enable_database = get_option('database')
-conf.set('ENABLE_DATABASE', enable_database)
 
 enable_inotify = get_option('inotify') and is_linux and enable_database
 conf.set('ENABLE_INOTIFY', enable_inotify)
-
-conf.set('ENABLE_DSD', get_option('dsd'))
 
 inc = include_directories(
   'src',
@@ -395,6 +386,7 @@ sources = [
   'src/client/Response.cxx',
   'src/client/ThreadBackgroundCommand.cxx',
   'src/client/ProtocolFeature.cxx',
+  'src/client/StringNormalization.cxx',
   'src/Listen.cxx',
   'src/LogInit.cxx',
   'src/ls.cxx',
@@ -444,6 +436,7 @@ sources = [
   'src/TagAny.cxx',
   'src/TimePrint.cxx',
   'src/mixer/Memento.cxx',
+  'src/PlaylistDirectory.cxx',
   'src/PlaylistFile.cxx',
 ]
 
@@ -498,6 +491,7 @@ subdir('src/system/linux')
 subdir('src/system/windows')
 subdir('src/thread')
 subdir('src/net')
+subdir('src/memory')
 subdir('src/event')
 subdir('src/win32')
 
@@ -527,6 +521,7 @@ subdir('src/lib/pulse')
 subdir('src/lib/sndio')
 subdir('src/lib/sqlite')
 subdir('src/lib/systemd')
+subdir('src/lib/tinyalsa')
 subdir('src/lib/upnp')
 
 subdir('src/lib/crypto')
@@ -645,6 +640,7 @@ mpd = build_target(
     util_dep,
     io_linux_dep,
     event_dep,
+    dbus_dep,
     thread_dep,
     neighbor_glue_dep,
     input_glue_dep,
@@ -662,6 +658,7 @@ mpd = build_target(
     zeroconf_dep,
     more_deps,
     chromaprint_dep,
+    memory_dep,
     fmt_dep,
     protocol_dep,
     uri_dep,

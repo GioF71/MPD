@@ -11,6 +11,7 @@
 #endif
 
 #ifdef __linux__
+#include "FileAt.hxx"
 #include "io/linux/ProcPath.hxx"
 #include <fcntl.h>
 #endif
@@ -186,7 +187,7 @@ OpenTempFile(FileDescriptor directory_fd,
 	     mode_t mode) noexcept
 {
 	if (directory_fd != FileDescriptor(AT_FDCWD))
-		return fd.Open(directory_fd, ".", O_TMPFILE|O_WRONLY, mode);
+		return fd.Open({directory_fd, "."}, O_TMPFILE|O_WRONLY, mode);
 
 	const auto directory = path.GetDirectoryName();
 	if (directory.IsNull())
@@ -216,9 +217,13 @@ FileOutputStream::OpenCreate(Access access, bool visible)
 
 		if (fd.Open(
 #ifdef __linux__
-			    directory_fd,
+			    {
+				    directory_fd,
 #endif
-			    tmp_path.c_str(),
+				    tmp_path.c_str(),
+#ifdef __linux__
+			    },
+#endif
 			    O_WRONLY|O_CREAT|O_EXCL,
 			    static_cast<mode_t>(access)))
 			return;
@@ -228,9 +233,13 @@ FileOutputStream::OpenCreate(Access access, bool visible)
 	/* fall back to plain POSIX */
 	if (!fd.Open(
 #ifdef __linux__
-		    directory_fd,
+		     {
+			    directory_fd,
 #endif
-		    GetPath().c_str(),
+			    GetPath().c_str(),
+#ifdef __linux__
+		    },
+#endif
 		    O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,
 		    static_cast<mode_t>(access)))
 		throw FmtErrno("Failed to create {:?}", GetPath());
@@ -250,9 +259,14 @@ FileOutputStream::OpenAppend(Access access, bool create)
 
 	if (!fd.Open(
 #ifdef __linux__
-		     directory_fd,
+		     {
+			     directory_fd,
 #endif
-		     path.c_str(), flags,
+			     path.c_str(),
+#ifdef __linux__
+		     },
+#endif
+		     flags,
 		    static_cast<mode_t>(access)))
 		throw FmtErrno("Failed to append to {:?}", path);
 

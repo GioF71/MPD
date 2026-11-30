@@ -19,7 +19,6 @@ fs_path_dep = declare_dependency(
 fs_sources = [
   'Config.cxx',
   'Charset.cxx',
-  'Domain.cxx',
   'Glob.cxx',
   'Path.cxx',
   'Path2.cxx',

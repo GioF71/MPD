@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "Features.hxx"
+#include "net/Features.hxx" // for HAVE_TCP, HAVE_UN
 
 #ifdef _WIN32
 #include <winsock2.h> // IWYU pragma: export
@@ -94,9 +94,29 @@ public:
 		return GetFamily() != AF_UNSPEC;
 	}
 
+	/**
+	 * Is this a valid address?  This checks:
+	 *
+	 * - family != AF_UNSPEC
+	 * - known family (in the hard-coded list of known families, i.e. AF_INET, AF_INET6, AF_LOCAL)
+	 * - size is valid for the family
+	 * - possibly additional family-specific checks
+	 *
+	 * This method does *not* check for `nullptr`.  Calling it
+	 * with a nulled object crashes the process.
+	 */
+	[[gnu::pure]]
+	bool IsValid() const noexcept;
+
+#ifdef HAVE_TCP
 	constexpr bool IsInet() const noexcept {
-		return GetFamily() == AF_INET || GetFamily() == AF_INET6;
+		return GetFamily() == AF_INET
+#ifdef HAVE_IPV6
+			|| GetFamily() == AF_INET6
+#endif
+			;
 	}
+#endif // HAVE_TCP
 
 #ifdef HAVE_UN
 	/**
@@ -116,7 +136,7 @@ public:
 	const char *GetLocalPath() const noexcept;
 #endif
 
-#ifdef HAVE_TCP
+#ifdef HAVE_IPV6
 	/**
 	 * Is this the IPv6 wildcard address (in6addr_any)?
 	 */
@@ -134,7 +154,9 @@ public:
 	 */
 	[[gnu::pure]]
 	IPv4Address UnmapV4() const noexcept;
+#endif // HAVE_IPV6
 
+#ifdef HAVE_TCP
 	/**
 	 * Does the address family support port numbers?
 	 */
@@ -147,7 +169,7 @@ public:
 	 */
 	[[gnu::pure]]
 	unsigned GetPort() const noexcept;
-#endif
+#endif // HAVE_TCP
 
 	operator std::span<const std::byte>() const noexcept {
 		const void *q = reinterpret_cast<const void *>(address);

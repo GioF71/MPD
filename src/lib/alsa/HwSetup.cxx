@@ -10,8 +10,8 @@
 #include "util/ByteOrder.hxx"
 #include "util/Domain.hxx"
 #include "pcm/AudioFormat.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "Log.hxx"
-#include "config.h"
 
 static constexpr Domain alsa_output_domain("alsa_output");
 
@@ -280,6 +280,8 @@ SetupHw(snd_pcm_t *pcm,
 						nullptr);
 	if (err < 0)
 		throw Alsa::MakeError(err, "snd_pcm_hw_params_get_period_size() failed");
+
+	result.can_pause = snd_pcm_hw_params_can_pause(hwparams);
 
 	return result;
 }

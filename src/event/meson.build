@@ -3,7 +3,7 @@ event_features.set('USE_EVENTFD', is_linux and get_option('eventfd'))
 event_features.set('USE_SIGNALFD', is_linux and get_option('signalfd'))
 event_features.set('USE_EPOLL', is_linux and get_option('epoll'))
 event_features.set('HAVE_THREADED_EVENT_LOOP', true)
-configure_file(output: 'Features.h', configuration: event_features)
+configure_file(output: 'config.h', configuration: event_features)
 
 event_sources = []
 
@@ -16,7 +16,10 @@ else
 endif
 
 if enable_inotify
-  event_sources += 'InotifyEvent.cxx'
+  event_sources += [
+    'InotifyEvent.cxx',
+    'InotifyManager.cxx',
+  ]
 endif
 
 event = static_library(

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "BackendEvents.hxx"
+#include "event/config.h" // for USE_EPOLL
 #include "net/SocketDescriptor.hxx"
 #include "util/BindMethod.hxx"
 #include "util/IntrusiveList.hxx"
@@ -153,11 +154,47 @@ public:
 	}
 
 	/**
+	 * Like CancelRead(), but leave IMPLICIT_FLAGS scheduled (do
+	 * not schedule them if nothing is scheduled currently).
+	 */
+	void CancelOnlyRead() noexcept {
+		Schedule(GetScheduledFlags() & ~READ);
+	}
+
+	/**
+	 * Like CancelWrite(), but leave IMPLICIT_FLAGS scheduled (do
+	 * not schedule them if nothing is scheduled currently).
+	 */
+	void CancelOnlyWrite() noexcept {
+		Schedule(GetScheduledFlags() & ~WRITE);
+	}
+
+	/**
 	 * Schedule only the #IMPLICIT_FLAGS without #READ and #WRITE.
 	 */
 	void ScheduleImplicit() noexcept {
 		Schedule(IMPLICIT_FLAGS);
 	}
+
+	/**
+	 * Schedule #ANY_HANGUP (in addition to events that may
+	 * already be scheduled).
+	 */
+	void ScheduleAnyHangup() noexcept {
+		Schedule(GetScheduledFlags() | ANY_HANGUP);
+	}
+
+#ifdef USE_EPOLL
+	/**
+	 * Cancel READ but schedule READ_HANGUP.  This is useful to be
+	 * able to detect hangup while we're not interested in reading
+	 * further data from the socket; in that case, the Linux
+	 * kernel will not report HANGUP.
+	 */
+	void CancelReadAndScheduleReadHangup() noexcept {
+		Schedule((GetScheduledFlags() & ~READ) | READ_HANGUP);
+	}
+#endif
 
 	bool IsReadPending() const noexcept {
 		return GetScheduledFlags() & READ;

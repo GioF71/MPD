@@ -51,12 +51,31 @@ using std::string_view_literals::operator""sv;
  */
 static AVDictionary *avformat_options = nullptr;
 
+/**
+ * libavformat interrupt callback: abort blocking I/O (e.g. a stalled
+ * network connection) when the decoder has been asked to stop.
+ */
+static int
+FfmpegInterruptCallback(void *opaque) noexcept
+{
+	const auto &client = *static_cast<const DecoderClient *>(opaque);
+	return client.IsStopRequested();
+}
+
+/**
+ * @param client if not nullptr, then libavformat's blocking I/O will
+ * be aborted when this #DecoderClient is asked to stop
+ */
 static Ffmpeg::FormatContext
 FfmpegOpenInput(AVIOContext *pb,
 		const char *filename,
-		AVInputFormat *fmt)
+		AVInputFormat *fmt,
+		DecoderClient *client)
 {
 	Ffmpeg::FormatContext context(pb);
+
+	if (client != nullptr)
+		context->interrupt_callback = {FfmpegInterruptCallback, client};
 
 	AVDictionary *options = nullptr;
 	AtScopeExit(&options) { av_dict_free(&options); };
@@ -559,9 +578,10 @@ FfmpegDecode(DecoderClient &client, InputStream *input,
 			/* AVSEEK_FLAG_BACKWARD asks FFmpeg to seek to
 			   the packet boundary before the seek time
 			   stamp, not after */
-			if (av_seek_frame(&format_context, audio_stream, where,
-					  AVSEEK_FLAG_ANY|AVSEEK_FLAG_BACKWARD) < 0)
-				client.SeekError();
+			if (int error = av_seek_frame(&format_context, audio_stream, where,
+						      AVSEEK_FLAG_ANY|AVSEEK_FLAG_BACKWARD);
+			    error < 0)
+				client.SeekError(std::make_exception_ptr(MakeFfmpegError(error, "av_seek_frame() failed")));
 			else {
 				codec_context.FlushBuffers();
 				min_frame = client.GetSeekFrame();
@@ -604,7 +624,7 @@ ffmpeg_decode(DecoderClient &client, InputStream &input)
 	}
 
 	auto format_context =
-		FfmpegOpenInput(stream.io, input.GetURI(), nullptr);
+		FfmpegOpenInput(stream.io, input.GetURI(), nullptr, &client);
 
 	const auto *input_format = format_context->iformat;
 	if (input_format->long_name == nullptr)
@@ -671,7 +691,7 @@ ffmpeg_scan_stream(InputStream &is, TagHandler &handler)
 	if (!stream.Open())
 		return false;
 
-	auto f = FfmpegOpenInput(stream.io, is.GetURI(), nullptr);
+	auto f = FfmpegOpenInput(stream.io, is.GetURI(), nullptr, nullptr);
 	return FfmpegScanStream(*f, handler);
 }
 
@@ -679,7 +699,7 @@ static void
 ffmpeg_uri_decode(DecoderClient &client, const char *uri)
 {
 	auto format_context =
-		FfmpegOpenInput(nullptr, uri, nullptr);
+		FfmpegOpenInput(nullptr, uri, nullptr, &client);
 
 	const auto *input_format = format_context->iformat;
 	if (input_format->long_name == nullptr)
@@ -710,9 +730,21 @@ ffmpeg_protocols() noexcept
 	return protocols;
 }
 
+/* The list of supported suffixes is computed at most once because
+   it is assumed to remain unchanged during the execution. The suffixes
+   are saved in this set. An empty set encodes that the suffixes
+   have not been computed yet.
+   So in the rare cornercase where ffmpeg supports nothing, the caching
+   does not help (but also does not harm).
+*/
+static std::set<std::string, std::less<>> ffmpeg_suffixes_cache = {};
+
 static std::set<std::string, std::less<>>
 ffmpeg_suffixes() noexcept
 {
+	if (!ffmpeg_suffixes_cache.empty()) {
+		return ffmpeg_suffixes_cache;
+	}
 	std::set<std::string, std::less<>> suffixes;
 
 	void *demuxer_opaque = nullptr;
@@ -752,10 +784,11 @@ ffmpeg_suffixes() noexcept
 		}
 	}
 
+	ffmpeg_suffixes_cache = suffixes;
 	return suffixes;
 }
 
-static const char *const ffmpeg_mime_types[] = {
+static constexpr const char *ffmpeg_mime_types[] = {
 	"application/flv",
 	"application/m4a",
 	"application/mp4",

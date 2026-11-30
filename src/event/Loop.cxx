@@ -18,6 +18,8 @@
 #include "io/uring/Queue.hxx"
 #endif
 
+#include <limits.h> // for INT_MAX
+
 #ifdef HAVE_URING
 
 class EventLoop::UringPoll final : Uring::Operation {
@@ -27,7 +29,18 @@ public:
 	UringPoll(EventLoop &_event_loop) noexcept
 		:event_loop(_event_loop) {}
 
-	void Start();
+	using Uring::Operation::IsUringPending;
+
+	void Start() {
+		assert(!IsUringPending());
+		assert(event_loop.GetUring());
+
+		auto &queue = *event_loop.GetUring();
+
+		auto &s = queue.RequireSubmitEntry();
+		io_uring_prep_poll_multishot(&s, event_loop.poll_backend.GetFileDescriptor().Get(), EPOLLIN);
+		queue.Push(s, *this);
+	}
 
 private:
 	void OnUringCompletion(int res) noexcept override {
@@ -59,6 +72,8 @@ class EventLoop::UringWake final : Uring::Operation {
 public:
 	explicit UringWake(EventLoop &_event_loop) noexcept
 		:event_loop(_event_loop) {}
+
+	using Uring::Operation::IsUringPending;
 
 	void Start() {
 		assert(!IsUringPending());
@@ -130,19 +145,6 @@ EventLoop::SetVolatile() noexcept
 }
 
 #ifdef HAVE_URING
-
-inline void
-EventLoop::UringPoll::Start()
-{
-	assert(!IsUringPending());
-	assert(event_loop.GetUring());
-
-	auto &queue = *event_loop.GetUring();
-
-	auto &s = queue.RequireSubmitEntry();
-	io_uring_prep_poll_multishot(&s, event_loop.poll_backend.GetFileDescriptor().Get(), EPOLLIN);
-	queue.Push(s, *this);
-}
 
 void
 EventLoop::EnableUring(unsigned entries, unsigned flags)
@@ -346,9 +348,14 @@ EventLoop::RunOneIdle() noexcept
 static constexpr int
 ExportTimeoutMS(Event::Duration timeout) noexcept
 {
-	return timeout >= timeout.zero()
-		? static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(timeout).count())
-		: -1;
+	if (timeout < timeout.zero())
+		return -1;
+
+	const auto ms = std::chrono::ceil<std::chrono::milliseconds>(timeout).count();
+	if (ms > INT_MAX)
+		return INT_MAX;
+
+	return static_cast<int>(ms);
 }
 
 #ifdef HAVE_URING
@@ -396,6 +403,27 @@ EventLoop::Poll(Event::Duration timeout) noexcept
 }
 
 #ifdef HAVE_URING
+
+std::size_t
+EventLoop::CountOwnUringOperations() const noexcept
+{
+	std::size_t n = 0;
+
+	n += uring_poll && uring_poll->IsUringPending();
+
+#ifdef HAVE_THREADED_EVENT_LOOP
+	n += uring_wake && uring_wake->IsUringPending();
+#endif
+
+	return n;
+}
+
+bool
+EventLoop::IsUringEmpty() const noexcept
+{
+	return !uring ||
+		!uring->HasPendingMoreThan(CountOwnUringOperations());
+}
 
 inline void
 EventLoop::UringWait(Event::Duration timeout) noexcept
@@ -518,6 +546,9 @@ EventLoop::Run() noexcept
 #endif
 
 		/* wait for new event */
+
+		if (quit_if_empty && IsEmpty())
+			return;
 
 		if (!next.empty())
 			timeout = Event::Duration{0};

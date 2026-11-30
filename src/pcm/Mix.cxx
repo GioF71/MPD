@@ -6,12 +6,12 @@
 #include "Clamp.hxx"
 #include "Traits.hxx"
 #include "util/Clamp.hxx"
-#include "util/Math.hxx"
 
 #include "Dither.cxx" // including the .cxx file to get inlined templates
 
 #include <cassert>
 #include <cmath>
+#include <utility> // for std::unreachable()
 
 template<SampleFormat F, IntegerSampleTraits Traits=SampleTraits<F>>
 static typename Traits::value_type
@@ -112,8 +112,7 @@ pcm_add_vol(PcmDither &dither, void *buffer1, const void *buffer2, size_t size,
 		return true;
 	}
 
-	assert(false);
-	gcc_unreachable();
+	std::unreachable();
 }
 
 template<SampleFormat F, ArithmeticSampleTraits Traits=SampleTraits<F>>
@@ -191,8 +190,7 @@ pcm_add(void *buffer1, const void *buffer2, size_t size,
 		return true;
 	}
 
-	assert(false);
-	gcc_unreachable();
+	std::unreachable();
 }
 
 bool
@@ -209,7 +207,7 @@ pcm_mix(PcmDither &dither, void *buffer1, const void *buffer2, size_t size,
 	s = std::sin((float)M_PI_2 * portion1);
 	s *= s;
 
-	int vol1 = lround(s * PCM_VOLUME_1S);
+	int vol1 = std::lround(s * PCM_VOLUME_1S);
 	vol1 = Clamp<int>(vol1, 0, PCM_VOLUME_1S);
 
 	return pcm_add_vol(dither, buffer1, buffer2, size,

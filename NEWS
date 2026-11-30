@@ -1,3 +1,62 @@
+ver 0.25 (2026/11/25)
+* protocol
+  - implement "window" parameter for command "list"
+  - new command "stringnormalization"
+  - show detailed seek errors
+  - support filename "cover.jxl" for "albumart" command
+  - support "getfingerprint" on CUE tracks
+  - "albumart" response includes a "file" field with the artwork path
+  - song property "RealUri"
+  - limit the nesting depth of filter expressions
+* input
+  - mms: remove plugin
+* decoder
+  - dsf: support DSD1024
+  - faad: implement seeking
+  - faad: output 32 bit floating point samples instead of 16 bit integer
+  - faad: fix HE-AACv2 streams with libfaad 2.11.4
+  - ffmpeg: interrupt blocking libavformat I/O on STOP
+  - fluidsynth: add option "settings" for arbitrary FluidSynth settings
+  - opus: apply the header output gain even if ReplayGain is disabled
+  - opus: use "replaygain_missing_preamp" for files without R128 tags
+  - psgplay: new plugin
+  - vgmstream: new plugin
+* output
+  - alsa: use hardware pause if available
+  - pipewire: add option "reconnect_stream"
+  - pipewire: add option "close_on_pause"
+  - pipewire don't discard buffered audio on pause
+  - pulse: don't discard buffered audio on pause
+  - sles: support 24 and 32 bit integer samples
+  - tinyalsa: new plugin
+  - wasapi: detect device changes
+  - wasapi: fix audio pops on startup, resume and seek under
+* mixer
+  - fix mixer idle events on non-default partitions
+  - alsa: default "mixer_device" to the sound card of "device"
+  - alsa, pipewire, pulse, software: fix replay gain attenuation with
+    replay_gain_handler "mixer"
+  - software: fix crash bug
+* tags
+  - new tag "DiscSubtitle"
+  - new tag "ReleaseType"
+* playlist
+  - xspf: read the track duration
+* player
+  - support replay gain parameter in stream URI
+  - preallocate physical RAM for audio buffer when playback starts
+  - avoid back-to-back repeats when reshuffling
+* configuration
+  - support $XDG_DATA_HOME, $XDG_STATE_HOME
+  - suport netmasks in "host_permissions"
+  - option "inhibit_idle" enables systemd idle inhibitor lock
+* Android
+  - don't load mpd.conf from the root of the external storage
+* Windows
+  - don't load mpd.conf from %ProgramData%
+* switch to C++23
+* require Meson 1.2
+
 ver 0.24.20 (2026/11/20)
 * protocol
   - "max_command_list_size" limits the real memory usage of command lists

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "OSXOutputPlugin.hxx"
 #include "apple/AudioObject.hxx"
 #include "apple/AudioUnit.hxx"
@@ -15,6 +14,7 @@
 #include "util/Domain.hxx"
 #include "util/Manual.hxx"
 #include "pcm/Export.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "pcm/Silence.hxx"
 #include "pcm/Time.hxx"
 #include "util/ByteOrder.hxx"
@@ -199,7 +199,6 @@ OSXOutput::OSXOutput(const ConfigBlock &block)
 	}
 	else {
 		component_subtype = kAudioUnitSubType_HALOutput;
-		/* XXX am I supposed to strdup() this? */
 		device_name = device;
 	}
 }
@@ -762,7 +761,7 @@ OSXOutput::Open(AudioFormat &audio_format)
 		audio_format.format = SampleFormat::S32;
 #endif
 
-	memset(&asbd, 0, sizeof(asbd));
+	asbd = {};
 	asbd.mFormatID = kAudioFormatLinearPCM;
 	if (audio_format.format == SampleFormat::FLOAT) {
 		asbd.mFormatFlags = kLinearPCMFormatFlagIsFloat;

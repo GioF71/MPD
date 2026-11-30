@@ -912,7 +912,11 @@ PlayerControl::LockUpdateSongTag(DetachedSong &song,
 		return;
 
 	if (new_tag != song.GetTag()) {
-		song.SetTag(new_tag);
+		if (!song.GetEndTime().IsZero())
+			/* preserve the CUE sheet tags */
+			song.SetTag(Tag::Merge(song.GetTag(), new_tag));
+		else
+			song.SetTag(new_tag);
 
 		LockSetTaggedSong(song);
 
@@ -1274,6 +1278,12 @@ try {
 
 			{
 				const ScopeUnlock unlock{lock};
+
+				/* allocate physical RAM for the whole
+				   buffer to reduce page faults
+				   later */
+				buffer.PopulateMemory();
+
 				do_play(*this, dc, buffer);
 
 				/* give the main thread a chance to
@@ -1309,6 +1319,7 @@ try {
 			CommandFinished();
 
 			assert(buffer.IsEmptyUnsafe());
+			buffer.DiscardMemory();
 
 			break;
 

@@ -86,7 +86,10 @@ class IPv4Address {
 	}
 
 public:
-	IPv4Address() = default;
+	/**
+	 * Leave the object uninitialized.
+	 */
+	constexpr IPv4Address() noexcept = default;
 
 	constexpr IPv4Address(const struct sockaddr_in &_address) noexcept
 		:address(_address) {}
@@ -156,8 +159,16 @@ public:
 		return sizeof(address);
 	}
 
+	constexpr int GetFamily() const noexcept {
+		return address.sin_family;
+	}
+
 	constexpr bool IsDefined() const noexcept {
 		return address.sin_family != AF_UNSPEC;
+	}
+
+	constexpr void Clear() noexcept {
+		address.sin_family = AF_UNSPEC;
 	}
 
 	/**
@@ -200,6 +211,20 @@ public:
 	}
 
 	/**
+	 * Return a buffer pointing to the "steady" portion of the
+	 * address, i.e. without volatile parts like the port number.
+	 * This buffer is useful for hashing the address, but not so
+	 * much for anything else.  Returns nullptr if the address is
+	 * not supported.
+	 */
+	constexpr std::span<const std::byte> GetSteadyPart() const noexcept {
+		return {
+			reinterpret_cast<const std::byte *>(&address.sin_addr),
+			sizeof(address.sin_addr),
+		};
+	}
+
+	/**
 	 * Bit-wise AND of two addresses.  This is useful for netmask
 	 * calculations.
 	 */
@@ -207,4 +232,12 @@ public:
 		return IPv4Address(ConstructInAddrBE(GetNumericAddressBE() & other.GetNumericAddressBE()),
 				   GetPort() & other.GetPort());
 	}
+
+	/**
+	 * Format this object as a C string into the given buffer.
+	 *
+	 * @return the C string on success, nullptr on error
+	 */
+	[[nodiscard]]
+	const char *Format(std::span<char> buffer) const noexcept;
 };

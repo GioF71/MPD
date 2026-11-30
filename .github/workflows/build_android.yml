@@ -81,7 +81,9 @@ jobs:
         run: |
           mkdir -p output
           cd ./output
-          ../android/configure.py $ANDROID_SDK_ROOT $ANDROID_NDK_HOME ${{matrix.abi}} \
+          ../android/configure.py \
+            $ANDROID_SDK_ROOT $ANDROID_NDK_LATEST_HOME \
+            ${{matrix.abi}} \
             --buildtype=debugoptimized -Db_ndebug=true \
             -Dwrap_mode=forcefallback 
 

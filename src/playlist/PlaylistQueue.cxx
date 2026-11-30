@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "config.h"
 #include "LocateUri.hxx"
 #include "PlaylistQueue.hxx"
 #include "PlaylistAny.hxx"
@@ -15,6 +14,7 @@
 #include "fs/Traits.hxx"
 #include "Log.hxx"
 
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #ifdef ENABLE_DATABASE
 #include "SongLoader.hxx"
 #endif
@@ -60,6 +60,7 @@ void
 playlist_open_into_queue(const LocatedUri &uri,
 			 unsigned start_index, unsigned end_index,
 			 playlist &dest, PlayerControl &pc,
+			 const PlaylistDirectory *stored_playlists,
 			 const SongLoader &loader)
 try {
 	Mutex mutex;
@@ -68,6 +69,7 @@ try {
 #ifdef ENABLE_DATABASE
 					  loader.GetStorage(),
 #endif
+					  stored_playlists,
 					  mutex);
 	if (playlist == nullptr)
 		throw PlaylistError::NoSuchList();

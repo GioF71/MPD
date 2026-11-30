@@ -27,11 +27,13 @@ public:
 	void Ready(AudioFormat audio_format,
 		   bool seekable, SignedSongTime duration) noexcept override;
 	DecoderCommand GetCommand() noexcept override;
+	bool IsStopRequested() const noexcept override;
 	void CommandFinished() noexcept override;
 	SongTime GetSeekTime() noexcept override;
 	uint64_t GetSeekFrame() noexcept override;
-	void SeekError() noexcept override;
+	void SeekError(std::exception_ptr &&error) noexcept override;
 	InputStreamPtr OpenUri(std::string_view uri) override;
+	bool Seek(InputStream &is, offset_type new_offset) noexcept override;
 	size_t Read(InputStream &is,
 		    std::span<std::byte> dest) noexcept override;
 	void SubmitTimestamp(FloatDuration t) noexcept override;

@@ -8,7 +8,6 @@
 #include "Context.hxx"
 #include "event/Call.hxx"
 #include "net/SocketProtocolError.hxx"
-#include "util/Compiler.h" // for gcc_unreachable()
 #include "util/StringCompare.hxx"
 
 #include <nfsc/libnfs.h> // for struct nfs_stat_64
@@ -288,8 +287,7 @@ NfsFileReader::OnNfsCallback(unsigned status, void *data) noexcept
 	case State::DEFER:
 	case State::MOUNT:
 	case State::IDLE:
-		assert(false);
-		gcc_unreachable();
+		std::unreachable();
 
 	case State::OPEN:
 		OpenCallback((struct nfsfh *)data);
@@ -313,8 +311,7 @@ NfsFileReader::OnNfsError(std::exception_ptr &&e) noexcept
 	case State::DEFER:
 	case State::MOUNT:
 	case State::IDLE:
-		assert(false);
-		gcc_unreachable();
+		std::unreachable();
 
 	case State::OPEN:
 		connection->RemoveLease(*this);

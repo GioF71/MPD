@@ -17,29 +17,15 @@
 static constexpr PeriodClock::Duration REOPEN_AFTER = std::chrono::seconds(10);
 
 AudioOutputControl::AudioOutputControl(std::unique_ptr<FilteredAudioOutput> _output,
-				       AudioOutputClient &_client,
 				       const ConfigBlock &block)
 	:output(std::move(_output)),
-	 name(output->GetName()),
-	 client(_client),
-	 thread(BIND_THIS_METHOD(Task)),
 	 tags(block.GetBlockValue("tags", true)),
 	 always_on(block.GetBlockValue("always_on", false)),
 	 always_off(block.GetBlockValue("always_off", false)),
 	 enabled(block.GetBlockValue("enabled", true))
 {
-}
-
-AudioOutputControl::AudioOutputControl(AudioOutputControl &&src,
-				       AudioOutputClient &_client) noexcept
-	:output(src.Steal()),
-	 name(output->GetName()),
-	 client(_client),
-	 thread(BIND_THIS_METHOD(Task)),
-	 tags(src.tags),
-	 always_on(src.always_on),
-	 always_off(src.always_off)
-{
+	assert(output->mixer_listener == nullptr);
+	output->mixer_listener = this;
 }
 
 AudioOutputControl::~AudioOutputControl() noexcept
@@ -47,79 +33,40 @@ AudioOutputControl::~AudioOutputControl() noexcept
 	StopThread();
 }
 
-std::unique_ptr<FilteredAudioOutput>
-AudioOutputControl::Steal() noexcept
+const char *
+AudioOutputControl::GetName() const noexcept
 {
-	assert(!IsDummy());
-
-	/* close and disable the output */
-	{
-		std::unique_lock lock{mutex};
-		if (really_enabled && output->SupportsEnableDisable())
-			CommandWait(lock, Command::DISABLE);
-
-		enabled = really_enabled = false;
-	}
-
-	/* stop the thread */
-	StopThread();
-
-	/* now we can finally remove it */
-	const std::lock_guard protect{mutex};
-	return std::exchange(output, nullptr);
-}
-
-void
-AudioOutputControl::ReplaceDummy(std::unique_ptr<FilteredAudioOutput> new_output,
-				 bool _enabled) noexcept
-{
-	assert(IsDummy());
-	assert(new_output);
-
-	{
-		const std::lock_guard protect{mutex};
-		output = std::move(new_output);
-		enabled = _enabled;
-	}
-
-	client.ApplyEnabled();
+	return output->GetName();
 }
 
 const char *
 AudioOutputControl::GetPluginName() const noexcept
 {
-	return output ? output->GetPluginName() : "dummy";
+	return output->GetPluginName();
 }
 
 const char *
 AudioOutputControl::GetLogName() const noexcept
 {
-	assert(!IsDummy());
-
-	return output ? output->GetLogName() : name.c_str();
+	return output->GetLogName();
 }
 
 Mixer *
 AudioOutputControl::GetMixer() const noexcept
 {
-	return output ? output->mixer : nullptr;
+	return output->mixer;
 }
 
 std::map<std::string, std::string, std::less<>>
 AudioOutputControl::GetAttributes() const noexcept
 {
-	return output
-		? output->GetAttributes()
-		: std::map<std::string, std::string, std::less<>>{};
+	return output->GetAttributes();
 }
 
 void
 AudioOutputControl::SetAttribute(std::string &&attribute_name,
 				 std::string &&value)
 {
-	if (!output)
-		throw std::runtime_error("Cannot set attribute on dummy output");
-
 	output->SetAttribute(std::move(attribute_name), std::move(value));
 }
 
@@ -173,11 +120,19 @@ AudioOutputControl::LockCommandWait(Command cmd) noexcept
 }
 
 void
+AudioOutputControl::LockDisable() noexcept
+{
+	std::unique_lock lock{mutex};
+
+	if (really_enabled && output->SupportsEnableDisable())
+		CommandWait(lock, Command::DISABLE);
+
+	enabled = really_enabled = false;
+}
+
+void
 AudioOutputControl::EnableAsync()
 {
-	if (!output)
-		return;
-
 	if (always_off)
 		return;
 
@@ -199,9 +154,6 @@ AudioOutputControl::EnableAsync()
 void
 AudioOutputControl::DisableAsync() noexcept
 {
-	if (!output)
-		return;
-
 	if (!thread.IsDefined()) {
 		if (!output->SupportsEnableDisable())
 			really_enabled = false;
@@ -282,9 +234,6 @@ AudioOutputControl::CloseWait(std::unique_lock<Mutex> &lock) noexcept
 {
 	assert(allow_play);
 
-	if (IsDummy())
-		return;
-
 	if (output->mixer != nullptr)
 		output->mixer->LockAutoClose();
 
@@ -352,8 +301,7 @@ AudioOutputControl::LockPauseAsync() noexcept
 		   Mixer::LockAutoClose()) */
 		output->mixer->LockAutoClose();
 
-	if (output)
-		output->Interrupt();
+	output->Interrupt();
 
 	const std::lock_guard protect{mutex};
 
@@ -375,8 +323,7 @@ AudioOutputControl::LockDrainAsync() noexcept
 void
 AudioOutputControl::LockCancelAsync() noexcept
 {
-	if (output)
-		output->Interrupt();
+	output->Interrupt();
 
 	const std::lock_guard protect{mutex};
 
@@ -399,9 +346,6 @@ AudioOutputControl::LockAllowPlay() noexcept
 void
 AudioOutputControl::LockRelease() noexcept
 {
-	if (!output)
-		return;
-
 	output->Interrupt();
 
 	if (output->mixer != nullptr &&
@@ -427,8 +371,7 @@ AudioOutputControl::LockCloseWait() noexcept
 {
 	assert(!open || !fail_timer.IsDefined());
 
-	if (output)
-		output->Interrupt();
+	output->Interrupt();
 
 	std::unique_lock lock{mutex};
 	CloseWait(lock);
@@ -438,8 +381,7 @@ void
 AudioOutputControl::BeginDestroy() noexcept
 {
 	if (thread.IsDefined()) {
-		if (output)
-			output->Interrupt();
+		output->Interrupt();
 
 		const std::lock_guard protect{mutex};
 		if (!killed) {
@@ -458,4 +400,22 @@ AudioOutputControl::StopThread() noexcept
 		thread.Join();
 
 	assert(IsCommandFinished());
+}
+
+void
+AudioOutputControl::OnMixerVolumeChanged(Mixer &_mixer, int volume) noexcept
+{
+	const std::lock_guard lock{mixer_listener_mutex};
+
+	if (mixer_listener != nullptr)
+		mixer_listener->OnMixerVolumeChanged(_mixer, volume);
+}
+
+void
+AudioOutputControl::OnMixerChanged() noexcept
+{
+	const std::lock_guard lock{mixer_listener_mutex};
+
+	if (mixer_listener != nullptr)
+		mixer_listener->OnMixerChanged();
 }

@@ -4,7 +4,7 @@
 #pragma once
 
 #include "SocketAddress.hxx" // IWYU pragma: export
-#include "Features.hxx"
+#include "net/Features.hxx" // for HAVE_TCP, HAVE_UN
 
 #include <utility>
 
@@ -110,9 +110,20 @@ public:
 		size = 0;
 	}
 
-	bool IsInet() const noexcept {
-		return GetFamily() == AF_INET || GetFamily() == AF_INET6;
+	[[gnu::pure]]
+	bool IsValid() const noexcept {
+		return static_cast<const SocketAddress>(*this).IsValid();
 	}
+
+#ifdef HAVE_TCP
+	bool IsInet() const noexcept {
+		return GetFamily() == AF_INET
+#ifdef HAVE_IPV6
+			|| GetFamily() == AF_INET6
+#endif
+			;
+	}
+#endif // HAVE_TCP
 
 #ifdef HAVE_UN
 	/**
@@ -140,7 +151,7 @@ public:
 	void SetLocal(std::string_view path) noexcept;
 #endif
 
-#ifdef HAVE_TCP
+#ifdef HAVE_IPV6
 	bool IsV6Any() const noexcept {
 		return ((SocketAddress)*this).IsV6Any();
 	}
@@ -148,7 +159,9 @@ public:
 	bool IsV4Mapped() const noexcept {
 		return ((SocketAddress)*this).IsV4Mapped();
 	}
+#endif // HAVE_IPV6
 
+#ifdef HAVE_TCP
 	/**
 	 * Does the address family support port numbers?
 	 */
@@ -181,7 +194,7 @@ public:
 	AllocatedSocketAddress WithPort(unsigned port) const noexcept {
 		return WithPort(*this, port);
 	}
-#endif
+#endif // HAVE_TCP
 
 	[[gnu::pure]]
 	std::span<const std::byte> GetSteadyPart() const noexcept {

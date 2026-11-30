@@ -5,6 +5,8 @@
 #define MPD_INSTANCE_HXX
 
 #include "config.h"
+#include "output/AllOutputs.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "event/Loop.hxx"
 #include "event/Thread.hxx"
 #include "event/MaskMonitor.hxx"
@@ -44,6 +46,7 @@ class RemoteTagCache;
 class StickerDatabase;
 class StickerCleanupService;
 class InputCacheManager;
+class PlaylistDirectory;
 
 /**
  * A utility class which, when used as the first base class, ensures
@@ -96,6 +99,8 @@ struct Instance final
 	 */
 	MaskMonitor idle_monitor{event_loop, BIND_THIS_METHOD(OnIdle)};
 
+	std::unique_ptr<PlaylistDirectory> stored_playlists;
+
 #ifdef ENABLE_NEIGHBOR_PLUGINS
 	std::unique_ptr<NeighborGlue> neighbors;
 #endif
@@ -122,6 +127,8 @@ struct Instance final
 
 	std::unique_ptr<ClientList> client_list;
 
+	AllOutputs outputs;
+
 	std::list<Partition> partitions;
 
 	std::unique_ptr<StateFile> state_file;
@@ -132,6 +139,10 @@ struct Instance final
 	std::unique_ptr<StickerCleanupService> sticker_cleanup;
 
 	bool need_sticker_cleanup = false;
+#endif
+
+#ifdef ENABLE_DBUS
+	bool inhibit_idle = false;
 #endif
 
 	Instance();
@@ -166,22 +177,28 @@ struct Instance final
 	 * no such partition was found.
 	 */
 	[[gnu::pure]]
-	Partition *FindPartition(const char *name) noexcept;
+	Partition *FindPartition(std::string_view name) noexcept;
 
 	void DeletePartition(Partition &partition) noexcept;
 
 	void BeginShutdownPartitions() noexcept;
 
 	/**
-	 * Returns the (non-dummy) audio output device with the
-	 * specified name.  Returns nullptr if the name does not
-	 * exist.
-	 *
-	 * @param excluding_partition ignore this partition
+	 * Which #Partition owns the #AudioOutputControl?
 	 */
 	[[gnu::pure]]
-	AudioOutputControl *FindOutput(std::string_view name,
-				       Partition &excluding_partition) noexcept;
+	static Partition *FindOwningPartition(AudioOutputControl &ao) noexcept;
+
+	PlaylistDirectory *GetStoredPlaylists() const noexcept {
+		return stored_playlists.get();
+	}
+
+	/**
+	 * Returns the global #PlaylistDirectory.  Throws
+	 * #PlaylistError if this MPD configuration has no
+	 * `playlist_directory`.
+	 */
+	PlaylistDirectory &GetStoredPlaylistsOrThrow() const;
 
 #ifdef ENABLE_DATABASE
 	/**

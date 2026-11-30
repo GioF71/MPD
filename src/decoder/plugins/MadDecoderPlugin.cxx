@@ -51,8 +51,7 @@ static constexpr unsigned DECODERDELAY = 529;
 
 static constexpr Domain mad_domain("mad");
 
-[[gnu::pure]]
-static std::span<const std::byte>
+static constexpr std::span<const std::byte>
 ThisFrameSpan(const struct mad_stream &stream) noexcept
 {
 	assert(stream.this_frame != nullptr);
@@ -161,7 +160,11 @@ public:
 	bool RunScan(TagHandler &handler) noexcept;
 
 private:
-	bool Seek(long offset) noexcept;
+	/**
+	 * Throws on error.
+	 */
+	void Seek(long offset);
+
 	bool FillBuffer() noexcept;
 	void ParseId3(size_t tagsize, Tag *tag) noexcept;
 	MadDecoderAction DecodeNextFrame(bool skip, Tag *tag) noexcept;
@@ -231,19 +234,13 @@ MadDecoder::MadDecoder(DecoderClient *_client,
 	mad_timer_reset(&timer);
 }
 
-inline bool
-MadDecoder::Seek(long offset) noexcept
+inline void
+MadDecoder::Seek(long offset)
 {
-	try {
-		input_stream.LockSeek(offset);
-	} catch (...) {
-		return false;
-	}
+	input_stream.LockSeek(offset);
 
 	mad_stream_buffer(&stream, input_buffer, 0);
 	stream.error = MAD_ERROR_NONE;
-
-	return true;
 }
 
 inline bool
@@ -301,8 +298,8 @@ MadDecoder::ParseId3(size_t tagsize, Tag *mpd_tag) noexcept
 				   "ID3 tag is too large: {}",
 				   tagsize);
 
-			mad_stream_skip(&stream, this_frame.size());
-			decoder_skip(client, input_stream, tagsize - this_frame.size());
+			if (decoder_skip(client, input_stream, tagsize - this_frame.size()))
+				mad_stream_skip(&stream, this_frame.size());
 			return;
 		}
 
@@ -346,8 +343,8 @@ MadDecoder::ParseId3(size_t tagsize, Tag *mpd_tag) noexcept
 	if (tagsize <= this_frame.size()) {
 		mad_stream_skip(&stream, tagsize);
 	} else {
-		mad_stream_skip(&stream, this_frame.size());
-		decoder_skip(client, input_stream, tagsize - this_frame.size());
+		if (decoder_skip(client, input_stream, tagsize - this_frame.size()))
+			mad_stream_skip(&stream, this_frame.size());
 	}
 #endif
 }
@@ -938,12 +935,14 @@ MadDecoder::HandleCurrentFrame() noexcept
 			const auto t = client->GetSeekTime();
 			size_t j = TimeToFrame(t);
 			if (j < highest_frame) {
-				if (Seek(frame_offsets[j])) {
+				try {
+					Seek(frame_offsets[j]);
 					current_frame = j;
 					was_eof = false;
 					client->CommandFinished();
-				} else
-					client->SeekError();
+				} catch (...) {
+					client->SeekError(std::current_exception());
+				}
 			} else {
 				seek_time = t;
 				mute_frame = MadDecoderMuteFrame::SEEK;
@@ -1051,8 +1050,8 @@ mad_decoder_scan_stream(InputStream &is, TagHandler &handler)
 	return data.RunScan(handler);
 }
 
-static const char *const mad_suffixes[] = { "mp3", "mp2", nullptr };
-static const char *const mad_mime_types[] = { "audio/mpeg", nullptr };
+static constexpr const char *mad_suffixes[] = { "mp3", "mp2", nullptr };
+static constexpr const char *mad_mime_types[] = { "audio/mpeg", nullptr };
 
 constexpr DecoderPlugin mad_decoder_plugin =
 	DecoderPlugin("mad", mad_decode, mad_decoder_scan_stream)

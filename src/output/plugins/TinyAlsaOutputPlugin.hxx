@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright The Music Player Daemon Project
 
-#include "Domain.hxx"
-#include "util/Domain.hxx"
+#pragma once
 
-const Domain path_domain("path");
+extern const struct AudioOutputPlugin tinyalsa_output_plugin;

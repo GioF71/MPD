@@ -7,6 +7,7 @@
 #include "../OutputAPI.hxx"
 #include "../Error.hxx"
 #include "mixer/plugins/PipeWireMixerPlugin.hxx"
+#include "pcm/Features.h" // for ENABLE_DSD
 #include "pcm/Silence.hxx"
 #include "lib/fmt/ExceptionFormatter.hxx"
 #include "system/Error.hxx"
@@ -21,7 +22,6 @@
 #include "util/StringCompare.hxx"
 #include "Log.hxx"
 #include "tag/Format.hxx"
-#include "config.h" // for ENABLE_DSD
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push
@@ -128,6 +128,18 @@ class PipeWireOutput final : AudioOutput {
 	uint_least8_t dsd_interleave;
 #endif
 
+	/**
+	 * Configuration setting for #PW_STREAM_FLAG_DONT_RECONNECT
+	 * (negated).
+	 */
+	const bool reconnect_stream;
+
+	/**
+	 * Configuration setting "close_on_pause": destroy the stream
+	 * while paused, which releases the sink for other clients.
+	 */
+	const bool close_on_pause;
+
 	bool disconnected;
 
 	/**
@@ -173,17 +185,6 @@ public:
 		pw_init(nullptr, nullptr);
 
 		return new PipeWireOutput(block);
-	}
-
-	static constexpr struct pw_stream_events MakeStreamEvents() noexcept {
-		struct pw_stream_events events{};
-		events.version = PW_VERSION_STREAM_EVENTS;
-		events.state_changed = StateChanged;
-		events.process = Process;
-		events.drained = Drained;
-		events.control_info = ControlInfo;
-		events.param_changed = ParamChanged;
-		return events;
 	}
 
 	void SetVolume(float volume);
@@ -285,6 +286,15 @@ private:
 		o.ParamChanged(id, param);
 	}
 
+	static constexpr struct pw_stream_events stream_events{
+		.version = PW_VERSION_STREAM_EVENTS,
+		.state_changed = StateChanged,
+		.control_info = ControlInfo,
+		.param_changed = ParamChanged,
+		.process = Process,
+		.drained = Drained,
+	};
+
 	/* virtual methods from class AudioOutput */
 	void Enable() override;
 	void Disable() noexcept override;
@@ -310,20 +320,24 @@ private:
 	void Cancel() noexcept override;
 	bool Pause() noexcept override;
 
+	bool SupportsHardwarePause() const noexcept override {
+		return !close_on_pause;
+	}
+
 	void SendTag(const Tag &tag) override;
 };
-
-static constexpr auto stream_events = PipeWireOutput::MakeStreamEvents();
 
 inline
 PipeWireOutput::PipeWireOutput(const ConfigBlock &block)
 	:AudioOutput(FLAG_ENABLE_DISABLE),
 	 name(block.GetBlockValue("name", "pipewire")),
 	 remote(block.GetBlockValue("remote", nullptr)),
-	 target(block.GetBlockValue("target", nullptr))
+	 target(block.GetBlockValue("target", nullptr)),
 #if defined(ENABLE_DSD) && defined(SPA_AUDIO_DSD_FLAG_NONE)
-	, enable_dsd(block.GetBlockValue("dsd", false))
+	 enable_dsd(block.GetBlockValue("dsd", false)),
 #endif
+	 reconnect_stream(block.GetBlockValue("reconnect_stream", true)),
+	 close_on_pause(block.GetBlockValue("close_on_pause", false))
 {
 	if (target != nullptr) {
 		if (StringIsEmpty(target))
@@ -549,11 +563,7 @@ PipeWireOutput::Open(AudioFormat &audio_format)
 
 	if (target != nullptr && target_id == PW_ID_ANY)
 		pw_properties_setf(props,
-#if PW_CHECK_VERSION(0, 3, 64)
 				   PW_KEY_TARGET_OBJECT,
-#else
-				   PW_KEY_NODE_TARGET,
-#endif
 				   "%s", target);
 
 #ifdef PW_KEY_NODE_RATE
@@ -631,14 +641,19 @@ PipeWireOutput::Open(AudioFormat &audio_format)
 						       SPA_PARAM_EnumFormat,
 						       &raw);
 
+	unsigned stream_flags = PW_STREAM_FLAG_AUTOCONNECT |
+		PW_STREAM_FLAG_INACTIVE |
+		PW_STREAM_FLAG_MAP_BUFFERS |
+		PW_STREAM_FLAG_RT_PROCESS;
+
+	if (!reconnect_stream)
+		stream_flags |= PW_STREAM_FLAG_DONT_RECONNECT;
+
 	int error =
 		pw_stream_connect(stream,
 				  PW_DIRECTION_OUTPUT,
 				  target_id,
-				  (enum pw_stream_flags)(PW_STREAM_FLAG_AUTOCONNECT |
-							 PW_STREAM_FLAG_INACTIVE |
-							 PW_STREAM_FLAG_MAP_BUFFERS |
-							 PW_STREAM_FLAG_RT_PROCESS),
+				  static_cast<enum pw_stream_flags>(stream_flags),
 				  params, 1);
 	if (error < 0) {
 		ring_buffer = {};
@@ -976,6 +991,12 @@ PipeWireOutput::Pause() noexcept
 {
 	const PipeWire::ThreadLoopLock lock(thread_loop);
 	interrupted = false;
+
+	if (close_on_pause)
+		/* returning false makes MPD close this output, which
+		   destroys the stream and releases the sink; it will
+		   be reopened when playback resumes */
+		return false;
 
 	paused = true;
 

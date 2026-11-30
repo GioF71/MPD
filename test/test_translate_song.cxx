@@ -13,11 +13,11 @@
 #include "util/Domain.hxx"
 #include "fs/AllocatedPath.hxx"
 #include "ls.hxx"
+#include "db/Features.hxx" // for ENABLE_DATABASE
 #include "db/DatabaseSong.hxx"
 #include "storage/Registry.hxx"
 #include "storage/StorageInterface.hxx"
 #include "storage/plugins/LocalStorage.hxx"
-#include "Mapper.hxx"
 #include "time/ChronoUtil.hxx"
 
 #include <gtest/gtest.h>

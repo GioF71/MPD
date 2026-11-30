@@ -284,6 +284,13 @@ DecoderBridge::GetCommand() noexcept
 	return LockGetVirtualCommand();
 }
 
+bool
+DecoderBridge::IsStopRequested() const noexcept
+{
+	const std::lock_guard protect{dc.mutex};
+	return error || dc.command == DecoderCommand::STOP;
+}
+
 void
 DecoderBridge::CommandFinished() noexcept
 {
@@ -348,9 +355,12 @@ DecoderBridge::GetSeekFrame() noexcept
 }
 
 void
-DecoderBridge::SeekError() noexcept
+DecoderBridge::SeekError(std::exception_ptr &&_error) noexcept
 {
 	assert(dc.pipe != nullptr);
+
+	if (!_error)
+		_error = std::make_exception_ptr(std::runtime_error{"Decoder failed to seek"});
 
 	if (initial_seek_running) {
 		/* d'oh, we can't seek to the sub-song start position,
@@ -358,14 +368,14 @@ DecoderBridge::SeekError() noexcept
 		initial_seek_running = false;
 
 		if (initial_seek_essential)
-			error = std::make_exception_ptr(std::runtime_error("Decoder failed to seek"));
+			error = std::move(_error);
 
 		return;
 	}
 
 	assert(dc.command == DecoderCommand::SEEK);
 
-	dc.seek_error = true;
+	dc.seek_error = std::move(_error);
 	seeking = false;
 
 	CommandFinished();
@@ -396,6 +406,19 @@ DecoderBridge::OpenUri(std::string_view uri)
 
 		cond.wait(lock);
 	}
+}
+
+bool
+DecoderBridge::Seek(InputStream &is, offset_type new_offset) noexcept
+try {
+	assert(dc.state == DecoderState::START ||
+	       dc.state == DecoderState::DECODE);
+
+	is.LockSeek(new_offset);
+	return true;
+} catch (...) {
+	error = std::current_exception();
+	return false;
 }
 
 size_t
@@ -597,6 +620,7 @@ DecoderBridge::SubmitReplayGain(const ReplayGainInfo *new_replay_gain_info) noex
 		if (++serial == 0)
 			serial = 1;
 
+		float db = new_replay_gain_info->fixed_gain;
 		if (ReplayGainMode::OFF != dc.replay_gain_mode) {
 			ReplayGainMode rgm = dc.replay_gain_mode;
 			if (rgm != ReplayGainMode::ALBUM)
@@ -605,8 +629,10 @@ DecoderBridge::SubmitReplayGain(const ReplayGainInfo *new_replay_gain_info) noex
 			const auto &tuple = new_replay_gain_info->Get(rgm);
 			const auto scale =
 				tuple.CalculateScale(dc.replay_gain_config);
-			dc.replay_gain_db = 20.0f * std::log10(scale);
+			db += 20.0f * std::log10(scale);
 		}
+
+		dc.replay_gain_db = db;
 
 		replay_gain_info = *new_replay_gain_info;
 		replay_gain_serial = serial;
