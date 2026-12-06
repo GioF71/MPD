@@ -1,3 +1,17 @@
+ver 0.25.1 (2026/12/03)
+* protocol
+  - fix range checks of integer arguments
+  - reject out-of-range floating point arguments
+  - reject "inf" and "nan" in floating point arguments
+  - workaround for buggy clients sending "play -1"
+* decoder
+  - ffmpeg: prefer default audio stream
+  - ffmpeg: discard unselected streams during decoding
+* filter
+  - fix truncated output at the end of playback
+* resampler
+  - soxr: fix default "precision" with "quality" "custom"
+
 ver 0.25 (2026/11/25)
 * protocol
   - implement "window" parameter for command "list"
