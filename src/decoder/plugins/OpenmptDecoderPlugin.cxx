@@ -8,11 +8,14 @@
 #include "tag/Handler.hxx"
 #include "tag/Type.hxx"
 #include "util/Domain.hxx"
+#include "util/StringStrip.hxx"
 #include "Log.hxx"
 
 #include <libopenmpt/libopenmpt.hpp>
 
+#include <algorithm>
 #include <cassert>
+#include <optional>
 
 static constexpr Domain openmpt_domain("openmpt");
 
@@ -49,6 +52,20 @@ openmpt_decoder_init(const ConfigBlock &block)
 	return true;
 }
 
+/**
+ * Calculate the playback duration from the duration of one pass
+ * (libopenmpt does not consider the repeat count).
+ */
+static SignedSongTime
+GetDuration(double pass_duration) noexcept
+{
+	if (openmpt_repeat_count < 0)
+		/* repeat forever */
+		return SignedSongTime::Negative();
+
+	return SignedSongTime::FromS(pass_duration * (openmpt_repeat_count + 1));
+}
+
 static void
 mod_decode(DecoderClient &client, InputStream &is)
 {
@@ -60,7 +77,17 @@ mod_decode(DecoderClient &client, InputStream &is)
 		return;
 	}
 
-	openmpt::module mod(buffer.data(), buffer.size());
+	std::optional<openmpt::module> m;
+	try {
+		m.emplace(buffer.data(), buffer.size());
+	} catch (...) {
+		/* not a module supported by libopenmpt; let other
+		   plugins try */
+		LogError(std::current_exception(), "libopenmpt failed");
+		return;
+	}
+
+	auto &mod = *m;
 
 	/* alter settings */
 	mod.set_repeat_count(openmpt_repeat_count);
@@ -88,8 +115,9 @@ mod_decode(DecoderClient &client, InputStream &is)
 	static constexpr AudioFormat audio_format(OPENMPT_SAMPLE_RATE, SampleFormat::FLOAT, channels);
 	assert(audio_format.IsValid());
 
-	client.Ready(audio_format, is.IsSeekable(),
-		     SongTime::FromS(mod.get_duration_seconds()));
+	const double pass_duration = mod.get_duration_seconds();
+
+	client.Ready(audio_format, true, GetDuration(pass_duration));
 
 	DecoderCommand cmd;
 	do {
@@ -105,11 +133,31 @@ mod_decode(DecoderClient &client, InputStream &is)
 					 0);
 
 		if (cmd == DecoderCommand::SEEK) {
-			mod.set_position_seconds(client.GetSeekTime().ToS());
+			/* libopenmpt can only seek within one
+			   pass, and seeking resets its repeat
+			   counter */
+			const double t = client.GetSeekTime().ToDoubleS();
+			const int pass = pass_duration > 0
+				? static_cast<int>(t / pass_duration)
+				: 0;
+			mod.set_position_seconds(t - pass * pass_duration);
+			if (openmpt_repeat_count > 0)
+				mod.set_repeat_count(std::max(openmpt_repeat_count - pass, 0));
 			client.CommandFinished();
 		}
 
 	} while (cmd != DecoderCommand::STOP);
+}
+
+static void
+ScanTag(TagHandler &handler, TagType type, std::string_view value) noexcept
+{
+	/* e.g. the "message" of MOD files is made of sample names,
+	   one per line, many of which are empty */
+	value = StripRight(value);
+
+	if (!value.empty())
+		handler.OnTag(type, value);
 }
 
 static bool
@@ -123,14 +171,16 @@ try {
 
 	openmpt::module mod(buffer.data(), buffer.size());
 
-	handler.OnDuration(SongTime::FromS(mod.get_duration_seconds()));
+	if (const auto duration = GetDuration(mod.get_duration_seconds());
+	    !duration.IsNegative())
+		handler.OnDuration(SongTime{duration});
 
 	/* Tagging */
-	handler.OnTag(TAG_TITLE, mod.get_metadata("title").c_str());
-	handler.OnTag(TAG_ARTIST, mod.get_metadata("artist").c_str());
-	handler.OnTag(TAG_COMMENT, mod.get_metadata("message").c_str());
-	handler.OnTag(TAG_DATE, mod.get_metadata("date").c_str());
-	handler.OnTag(TAG_PERFORMER, mod.get_metadata("tracker").c_str());
+	ScanTag(handler, TAG_TITLE, mod.get_metadata("title"));
+	ScanTag(handler, TAG_ARTIST, mod.get_metadata("artist"));
+	ScanTag(handler, TAG_COMMENT, mod.get_metadata("message"));
+	ScanTag(handler, TAG_DATE, mod.get_metadata("date"));
+	ScanTag(handler, TAG_PERFORMER, mod.get_metadata("tracker"));
 
 	return true;
 } catch (...) {
@@ -152,7 +202,10 @@ static constexpr const char *mod_suffixes[] = {
 	nullptr
 };
 
-constexpr DecoderPlugin openmpt_decoder_plugin =
-	DecoderPlugin("openmpt", mod_decode, openmpt_scan_stream)
-	.WithInit(openmpt_decoder_init)
-	.WithSuffixes(mod_suffixes);
+constexpr DecoderPlugin openmpt_decoder_plugin{
+	.name = "openmpt",
+	.init = openmpt_decoder_init,
+	.stream_decode = mod_decode,
+	.scan_stream = openmpt_scan_stream,
+	.suffixes = mod_suffixes,
+};

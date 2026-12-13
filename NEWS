@@ -1,3 +1,90 @@
+ver 0.25.2 (2026/12/10)
+* protocol
+  - reject out-of-range time arguments (e.g. "seek")
+  - use the error code of nested errors
+  - "albumart": no "./" prefix in "file" for songs in the music directory
+  - "getfingerprint": rewind the file for each decoder plugin
+  - "getfingerprint": try the next decoder plugin if a stream is rejected
+  - "getfingerprint": fix incomplete fingerprint of Opus files
+  - "mixrampdelay": accept "nan" again to disable MixRamp
+  - "move": fix the current song after moving a range forward
+  - "playlistfind", "playlistsearch": clip the window instead of failing
+  - "rangeid": fix the current/queued song check in random mode
+  - "rangeid": reject "inf", "nan" and out-of-range values
+  - "sticker": fix crash with a filter whose "base" does not exist
+  - "sticker": fix deletion of valid stickers by the cleanup after an update
+  - "tagtypes reset": don't clear the tag types if the arguments are invalid
+  - "unmount": reject invalid mount points (e.g. trailing slash)
+* queue
+  - fix the current song after restoring a stopped state in random mode
+  - fix the next song with "single", "repeat" and "consume"
+* database
+  - upnp: fix names of devices with embedded devices
+  - upnp: don't apply tags of a rejected object to the next one
+  - upnp: use the first resource of an item (the original, not a transcoded variant)
+  - upnp: fix searching with negated, regular expression and "contains" filters
+  - upnp: fix searching with filters which cannot be translated to UPnP (e.g. "modified-since")
+  - upnp: fix "any" searches on servers which can search all properties
+* neighbor
+  - upnp: notify clients about expired servers
+* archive
+  - bzip2: support concatenated streams (e.g. from pbzip2)
+  - iso9660: support Joliet and Rock Ridge file names
+  - iso9660: strip the version suffix (";1") from plain ISO9660 file names
+* decoder
+  - fix truncated end of streams with unknown size
+  - adplug: fix playback speed
+  - faad: fix playback of 5.0/5.1 files and channel order of 3.0 files
+  - faad: fix channel count of 7.1 files in database
+  - faad: fix duration estimate of remote files with ID3 tag
+  - faad: fix sporadic end of playback after seeking
+  - faad: support ID3v2.4 tags with footer
+  - ffmpeg: fix build failure with FFmpeg older than 5.1
+  - ffmpeg: flush the decoder at the end of the file (fixes truncated WMA files)
+  - ffmpeg: skip frames whose sample rate differs from the announced one
+  - fluidsynth: disable FluidSynth's audio drivers (broke MPD's own outputs)
+  - mikmod: reject sample rates above 65535 Hz (which libmikmod truncated)
+  - mikmod: refuse to play in two partitions at the same time
+  - mikmod: don't add an empty "Title" tag
+  - mikmod: enable suffixes "669", "okt" and "umx"
+  - modplug: fix corrupt output when decoding in two threads at the same time
+  - modplug: allow seeking in modules from non-seekable streams
+  - modplug: don't add an empty "Title" tag
+  - openmpt: let other plugins try files which libopenmpt cannot load
+  - openmpt: allow seeking in modules from non-seekable streams
+  - openmpt: consider "repeat_count" in the song duration and when seeking
+  - openmpt: don't add empty tags, strip trailing whitespace
+* encoder
+  - lame, shine, twolame: resample sample rates above 48 kHz instead of failing
+  - lame: reject "quality" values outside the documented range 0 to 9
+  - opus: fix 6.5 ms offset and truncated end of stream
+  - opus: encode more than two channels as stereo, not mono
+  - vorbis: put the headers on pages of their own after a tag change
+  - wave: fix 8 bit samples (which are unsigned in WAVE files)
+* filter
+  - fix data loss in filter chains
+  - ffmpeg: fix failure with 3 to 6 channels
+* tags
+  - ignore malformed ReplayGain values instead of using 0 dB
+  - aiff: accept the ID3 chunk id in lower case
+  - ape: read APE tags which are followed by an ID3v1 tag
+  - id3: ignore comments with a description (e.g. iTunes "iTunNORM")
+* playlist
+  - asx: don't apply tags of a rejected entry to the next one
+  - asx: use the first "ref" of an entry, not the last fallback
+  - cue: don't truncate songs at an INDEX in a different FILE
+  - cue: support tracks which begin in one FILE and continue in the next one (EAC)
+  - cue: fix integer overflow with huge INDEX positions
+  - extm3u: don't set the duration to 0 if it is unknown ("#EXTINF:-1")
+  - extm3u: support fractional durations
+  - extm3u: support attributes in "#EXTINF" (e.g. 'tvg-logo="..."')
+  - flac: don't add an empty song for the lead-out track
+  - flac: start tracks at INDEX 01, not at the pregap (like CUE files)
+  - rss: fix tags split at entity references (e.g. "&amp;")
+  - rss: don't apply tags of an item without enclosure to the next one
+  - xspf: don't apply tags of a rejected track to the next one
+  - xspf: ignore "track" elements outside of "trackList"
+
 ver 0.25.1 (2026/12/03)
 * protocol
   - fix range checks of integer arguments
