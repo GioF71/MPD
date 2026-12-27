@@ -3,6 +3,9 @@
 This document collects the considerations for publishing `.deb` packages of
 this MPD fork in a signed Debian/apt repository.
 
+The initial implementation targets **Debian trixie** only, published on
+**GitHub Pages** at `https://giof71.github.io/MPD/`.
+
 ## Source State
 
 - Base: upstream MPD 0.25.3.
@@ -12,8 +15,8 @@ this MPD fork in a signed Debian/apt repository.
   backward compatible with upstream configurations.
 - Because the patch only affects the ALSA output plugin, a single patched
   `mpd` binary is sufficient; shipping both `mpd` and `mpd-ups` is optional.
-- Upstream MPD leaves Debian packaging to Debian. A `debian/` directory must
-  therefore be created or adapted from Debian's existing `mpd` packaging.
+- Upstream MPD leaves Debian packaging to Debian. A `debian/` directory was
+  adapted from Debian trixie's `mpd 0.24.4-1` packaging.
 
 ## Target Architectures
 
@@ -42,10 +45,11 @@ suites:
 
 ### Trixie (current stable)
 
-- Primary target.
-- Existing `mpd-compiler-docker` build approach (Debian trixie container,
-  meson/ninja from source) works and produces binaries linked against trixie.
-- Requested architectures: `amd64`, `arm64`, `armhf`.
+- **Initial and currently implemented target.**
+- Package builds and passes its unit tests inside a `debian:trixie-slim`
+  container on amd64 (GCC 14, meson 1.7, glibc 2.41, fmt 10, ICU 76,
+  ffmpeg 7.1).
+- Published architectures: `amd64`, `arm64`, `armhf`.
 
 ### Bookworm (oldstable)
 
@@ -53,8 +57,10 @@ suites:
 - Bookworm ships `meson 1.0.1`, while MPD 0.25.3 requires `meson >= 1.2`.
   Use `meson` from `bookworm-backports` (1.7.0) in the build container only;
   the resulting package does not depend on meson.
-- Bookworm ships GCC 12.2. Upstream MPD documents GCC 12 as the minimum
-  supported compiler, so C++23 support is expected to work.
+- Bookworm ships GCC 12.2. Note that MPD 0.25.3's `meson.build` warns that
+  GCC < 14 (and clang < 19) is too old; `doc/developer.rst` still mentions
+  GCC 12, so an actual test build is required to determine whether it
+  compiles cleanly or needs patches.
 - Older runtime/build dependencies (fmt 9.1, ffmpeg 5.1, ICU 72, liburing 2.3,
   libopenmpt 0.6.9, etc.) are the main unknown. A test build is needed; small
   compatibility patches or disabling an incompatible optional plugin may be
@@ -118,8 +124,8 @@ of prebuilt binaries:
    binary path (e.g. `/usr/bin/mpd-ups`) and service. Avoids taking over the
    `mpd` package name, but requires separate service/configuration plumbing.
 
-Decision still open; the default proposal is packaging as `mpd` with the
-`+ups1` version suffix.
+Decision: package as **`mpd`** with the `+ups1` version suffix, replacing or
+upgrading the distribution's `mpd` package.
 
 ### Licensing / source distribution
 
@@ -127,30 +133,68 @@ MPD is GPLv2. Publish the corresponding source package (`.dsc`, orig tarball,
 Debian tarball) in the repository source section or provide an exact source
 reference for each binary release.
 
-## Repository Structure and Signing
+## Initial Implementation (Trixie + GitHub Pages)
 
-- Use `reprepro` or `apt-ftparchive` to generate repository metadata.
-- Suites: `dists/bookworm` and `dists/trixie` (plus optional experimental
-  `dists/sid`), component `main`, architectures `amd64`, `arm64`, `armhf`.
-- Generate `Packages`, `Release`, and signed `InRelease` files.
-- Sign with a dedicated GPG key; publish the public key and use
-  `signed-by=` in apt source lines (do not rely on deprecated `apt-key`).
-- Hosting can be static HTTPS: GitHub Pages, Cloudflare Pages/R2, or an
-  existing server. Repository size is small (a few MB per architecture).
-- Example user configuration:
+- `debian/` contains the trixie packaging (`mpd 0.25.3+ups1-1`).
+- `.github/scripts/build-deb.sh` builds a `.deb` in a
+  `debian:trixie-slim` container for the requested platform/architecture.
+- `.github/workflows/debian.yml` builds `amd64` (native), `arm64` (native
+  `ubuntu-24.04-arm`), and `armhf` (QEMU), then generates the repository and
+  deploys it to GitHub Pages.
+- `.github/scripts/publish-apt-repo.sh` generates `pool/`,
+  `dists/trixie/main/binary-{amd64,arm64,armhf}/Packages*`, `Release`,
+  `InRelease`, `Release.gpg`, the public key
+  `mpd-ups-archive-keyring.asc`, and an `index.html` with install commands.
+- The public key uses a dedicated GPG signing key; the private key and
+  optional passphrase are supplied to CI via GitHub Actions secrets
+  `APT_GPG_PRIVATE_KEY`, `APT_GPG_PASSPHRASE` (optional), and
+  `APT_GPG_KEY_ID` (optional).
+- GitHub Pages must be configured with **Source: GitHub Actions**
+  (Settings -> Pages). The published URL defaults to
+  `https://giof71.github.io/MPD/` and can be overridden with a repository
+  variable `APT_REPO_URL`.
+- Generate the signing key once, for example:
+
+  ```bash
+  gpg --full-generate-key
+  KEY_ID=$(gpg --list-secret-keys --with-colons \
+    | awk -F: '$1 == "sec" { print $5; exit }')
+  gpg --armor --export-secret-keys "$KEY_ID" > apt-signing-key.asc
+  ```
+
+  Add the contents of `apt-signing-key.asc` as the `APT_GPG_PRIVATE_KEY`
+  secret, and delete the local export afterwards. If the key has a passphrase,
+  also add it as `APT_GPG_PASSPHRASE`. The public key is exported by the
+  workflow from the imported secret key.
+- Repository layout:
+
+  ```text
+  https://giof71.github.io/MPD/
+  ├── index.html
+  ├── mpd-ups-archive-keyring.asc
+  ├── pool/main/m/mpd/mpd_0.25.3+ups1-1_<arch>.deb
+  └── dists/trixie/
+      ├── InRelease
+      ├── Release
+      ├── Release.gpg
+      └── main/binary-<arch>/Packages{,.gz,.xz}
+  ```
+
+- User configuration for Debian trixie:
 
   ```bash
   sudo install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://repo.example/mpd/key.gpg \
-    | sudo tee /etc/apt/keyrings/mpd-ups.gpg >/dev/null
-  echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.gpg] https://repo.example/mpd bookworm main" \
+  sudo curl -fsSL https://giof71.github.io/MPD/mpd-ups-archive-keyring.asc \
+    -o /etc/apt/keyrings/mpd-ups.asc
+  sudo chmod a+r /etc/apt/keyrings/mpd-ups.asc
+  echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] https://giof71.github.io/MPD trixie main" \
     | sudo tee /etc/apt/sources.list.d/mpd-ups.list
   sudo apt update
   sudo apt install mpd
   ```
 
-  Trixie users use `trixie` instead of `bookworm`. Never point a bookworm
-  system at the trixie suite or vice versa.
+  Never point a bookworm system at the trixie suite or vice versa. Bookworm
+  support, if added later, needs its own build and its own repository suite.
 
 ## CI Build Matrix
 
@@ -194,7 +238,7 @@ scheduled rebuild job.
 
 ## Open Decisions
 
-1. Target suites: bookworm + trixie, and whether to include experimental sid.
-2. Package identity: `mpd` replacing the distribution package, or `mpd-ups`.
-3. Repository hosting location and GPG key ownership/rotation.
-4. Whether to ship both upstream and patched binaries in the packages.
+1. Whether/when to add bookworm and an experimental sid suite.
+2. Signing key ownership/rotation and whether to set a passphrase.
+3. Whether to ship both upstream and patched binaries in the packages.
+4. Whether to publish Debian source packages alongside the binary packages.
