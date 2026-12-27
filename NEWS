@@ -1,3 +1,34 @@
+ver 0.25.3 (2026/12/21)
+* protocol
+  - "sticker find": normalize filter URIs
+* archive
+  - use absolute URIs for files inside archives (fixes WavPack correction files)
+* decoder
+  - ffmpeg: skip broken frames instead of stopping playback
+  - ffmpeg: fix data race on the suffix list
+  - ffmpeg: fix inaccurate seeking in Ogg and Matroska files
+  - mad: apply negative ReplayGain from the LAME tag
+  - mad: parse the LAME tag of files encoded by FFmpeg (gapless playback)
+  - mad: fix skipping ID3 tags larger than 16 kB if libid3tag is disabled
+  - mad: skip frames whose sample rate differs from the first one
+  - mad: drop the encoder delay again after seeking to the start
+  - mad: drop the encoder delay of non-seekable streams
+  - mpg123: fix stop after a change of the sample rate or channel count
+  - mpg123: fix truncated end of songs
+  - wavpack: fix playback of files inside archives
+  - wavpack: pass tags from remote streams (e.g. ICY) to MPD
+* player
+  - fix spurious "Not seekable" error while the decoder is starting
+  - fix ignored seek to the beginning while the decoder is starting
+* output
+  - fix stalled output after "moveoutput" at the end of a song
+* queue
+  - fix biased "shuffle" command
+  - don't restart playback repeatedly when deleting a range with the current song
+* state file
+  - save after changing options (e.g. "repeat")
+  - fix ReplayGain mode "auto" after restoring random mode
+
 ver 0.25.2 (2026/12/10)
 * protocol
   - reject out-of-range time arguments (e.g. "seek")
