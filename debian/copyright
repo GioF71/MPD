@@ -1,0 +1,430 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: MPD
+Upstream-Contact: Max Kellermann <max.kellermann@gmail.com>
+Source: https://www.musicpd.org/
+
+Files: *
+Copyright: 2003-2025, The Music Player Daemon Project (see AUTHORS for details)
+License: GPL-2+
+
+Files: debian/*
+Copyright: 2018-2025, Geoffroy Youri Berret <kaliko@debian.org>
+ 2013-2025, Florian Schlichting <fsfs@debian.org>
+ 2011, 2012, Alexander Wirt <formorer@debian.org>
+ 2006-2011, Decklin Foster <decklin@red-bean.com>
+ 2004, 2005, Eric Wong <eric@petta-tech.com>
+ 2003, 2004, Warren Dukes (aka shank) <shank@mercury.chem.pitt.edu>
+License: GPL-2+
+
+Files: debian/source_mpd.py
+Copyright: 2012, Ronny Cardona <rcart19@gmail.com>
+License: GPL-2+
+
+Files: debian/tests/*
+Copyright: 2007, Jerome Quelin <jquelin@cpan.org>
+License: Artistic or GPL-1+
+Comment: Perl tests copied from the libaudio-mpd-perl package
+
+Files: src/apple/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/event/BackendEvents.hxx
+ src/event/Call.cxx
+ src/event/Call.hxx
+ src/event/Chrono.hxx
+ src/event/DeferEvent.cxx
+ src/event/DeferEvent.hxx
+ src/event/EpollBackend.hxx
+ src/event/EpollEvents.hxx
+ src/event/IdleEvent.hxx
+ src/event/InjectEvent.hxx
+ src/event/PollEvents.hxx
+ src/event/SocketEvent.cxx
+ src/event/SocketEvent.hxx
+ src/event/WinSelectEvents.hxx
+Copyright: Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/event/CoarseTimerEvent.cxx
+ src/event/CoarseTimerEvent.hxx
+ src/event/FarTimerEvent.hxx
+ src/event/FineTimerEvent.cxx
+ src/event/FineTimerEvent.hxx
+ src/event/InotifyEvent.cxx
+ src/event/InotifyEvent.hxx
+ src/event/Loop.cxx
+ src/event/Loop.hxx
+ src/event/PipeEvent.hxx
+ src/event/TimerList.cxx
+ src/event/TimerList.hxx
+ src/event/TimerWheel.cxx
+ src/event/TimerWheel.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/event/uring/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/io/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/io/FileAt.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/io/FileLineReader.hxx
+ src/io/LineReader.hxx
+ src/io/PeekReader.cxx
+ src/io/PeekReader.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/io/linux/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/io/uring/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/java/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/alsa/Error.cxx
+ src/lib/alsa/Error.hxx
+Copyright: Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/avahi/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/lib/cdio/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/chromaprint/Context.hxx
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/crypto/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/curl/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/curl/Error.hxx
+Copyright: 2003-2021, The Music Player Daemon Project
+License: BSD-2-clause
+
+Files: src/lib/curl/Headers.hxx
+ src/lib/curl/StringHandler.cxx
+ src/lib/curl/StringHandler.hxx
+ src/lib/curl/StringResponse.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/lib/curl/HttpStatusError.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/lib/dbus/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/lib/dbus/AsyncRequest.hxx
+ src/lib/dbus/Init.hxx
+Copyright: 2003-2021, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/dbus/ObjectManager.hxx
+ src/lib/dbus/UDisks2.cxx
+ src/lib/dbus/UDisks2.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/lib/fmt/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/fmt/PathFormatter.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/lib/gcrypt/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/icu/Error.hxx
+Copyright: Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/nfs/Error.cxx
+ src/lib/nfs/Error.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/lib/pcre/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/lib/systemd/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/zlib/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/lib/zlib/AutoGunzipFileLineReader.cxx
+ src/lib/zlib/AutoGunzipFileLineReader.hxx
+ src/lib/zlib/AutoGunzipReader.cxx
+ src/lib/zlib/AutoGunzipReader.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/mixer/plugins/SndioMixerPlugin.cxx
+Copyright: Christopher Zimmermann <christopher@gmerlin.de>
+License: GPL-2+
+
+Files: src/mixer/plugins/VolumeMapping.*
+Copyright: 2010, Clemens Ladisch <clemens@ladisch.de>
+License: ISC
+
+Files: src/net/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/net/Features.hxx
+ src/net/SocketUtil.cxx
+ src/net/SocketUtil.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/net/FormatAddress.cxx
+ src/net/FormatAddress.hxx
+ src/net/HostParser.cxx
+ src/net/HostParser.hxx
+ src/net/MsgHdr.hxx
+ src/net/Resolver.cxx
+ src/net/Resolver.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/net/Init.hxx
+Copyright: The Music Player Daemon Project
+License: BSD-2-clause
+
+Files: src/output/plugins/sles/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/output/plugins/sles/SlesOutputPlugin.cxx
+ src/output/plugins/sles/SlesOutputPlugin.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/pcm/Dsd2Pcm.cxx
+Copyright: 2020, Max Kellermann <max.kellermann@gmail.com>
+ 2009, 2011, Sebastian Gesemann.
+License: BSD-2-clause
+
+Files: src/pcm/Dsd2Pcm.hxx
+Copyright: 2009, 2011, Sebastian Gesemann.
+License: BSD-2-clause
+
+Files: src/pcm/Normalizer.cxx
+ src/pcm/Normalizer.hxx
+Copyright: The Music Player Daemon Project
+ 2007, busybee (http://beesbuzz.biz)
+License: LGPL-2.1
+
+Files: src/pcm/ReplayGainAnalyzer.cxx
+ src/pcm/ReplayGainAnalyzer.hxx
+Copyright: 2021, Max Kellermann <max.kellermann@gmail.com>
+ 1998-2009, Conifer Software
+License: LGPL-2.1+
+
+Files: src/system/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/system/Clock.cxx
+ src/system/Clock.hxx
+ src/system/EventPipe.cxx
+ src/system/EventPipe.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/system/KernelVersion.cxx
+ src/system/KernelVersion.hxx
+ src/system/VmaName.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/system/linux/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/thread/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/thread/Future.hxx
+ src/thread/Name.hxx
+ src/thread/SafeSingleton.hxx
+ src/thread/Slack.hxx
+ src/thread/Thread.cxx
+ src/thread/Thread.hxx
+ src/thread/WindowsFuture.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/time/*
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+Files: src/time/Calendar.hxx
+ src/time/ChronoUtil.hxx
+ src/time/FileTime.hxx
+ src/time/SystemClock.hxx
+Copyright: 2003-2021, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/time/PeriodClock.hxx
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/util/*
+Copyright: 2003-2022, Max Kellermann <max.kellermann@gmail.com>
+License: BSD-2-clause
+
+Files: src/util/BitReverse.cxx
+ src/util/BitReverse.hxx
+ src/util/ByteReverse.cxx
+ src/util/ByteReverse.hxx
+ src/util/Compiler.h
+ src/util/LazyRandomEngine.cxx
+ src/util/LazyRandomEngine.hxx
+ src/util/PeakBuffer.cxx
+ src/util/PeakBuffer.hxx
+ src/util/Serial.cxx
+ src/util/Serial.hxx
+ src/util/SliceBuffer.hxx
+ src/util/StringUtil.cxx
+ src/util/StringUtil.hxx
+ src/util/format.c
+ src/util/format.h
+Copyright: The Music Player Daemon Project
+License: GPL-2+
+
+Files: src/util/DisposablePointer.hxx
+ src/util/HexFormat.hxx
+ src/util/IntrusiveForwardList.hxx
+ src/util/IntrusiveTreeSet.hxx
+ src/util/MemberPointer.hxx
+ src/util/OptionalCounter.hxx
+ src/util/OptionalField.hxx
+ src/util/PrintException.cxx
+ src/util/PrintException.hxx
+ src/util/RedBlackTree.hxx
+ src/util/RoundPowerOfTwo.hxx
+ src/util/StringVerify.hxx
+ src/util/TagStructs.hxx
+ src/util/djb_hash.hxx
+Copyright: CM4all GmbH
+License: BSD-2-clause
+
+License: Artistic
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the Artistic License, which comes with Perl.
+ .
+ On Debian systems, the complete text of the Artistic License can be
+ found in `/usr/share/common-licenses/Artistic'.
+
+License: BSD-2-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ .
+ - Redistributions of source code must retain the above copyright
+ notice, this list of conditions and the following disclaimer.
+ .
+ - Redistributions in binary form must reproduce the above copyright
+ notice, this list of conditions and the following disclaimer in the
+ documentation and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR
+ CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: GPL-1+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 1, or (at your option)
+ any later version.
+ .
+ On Debian systems, the complete text of version 1 of the General Public
+ License can be found in `/usr/share/common-licenses/GPL-1'.
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2, or (at your option)
+ any later version.
+ .
+ On Debian systems, the complete text of version 2 of the GNU General
+ Public License can be found in `/usr/share/common-licenses/GPL-2'.
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any
+ purpose with or without fee is hereby granted, provided that the above
+ copyright notice and this permission notice appear in all copies.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+ REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+ AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+ PERFORMANCE OF THIS SOFTWARE.
+
+License: LGPL-2.1
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License as published by the
+ Free Software Foundation; version 2.1 of the License.
+ On Debian systems, the complete text of version 2.1 of the GNU Lesser
+ .
+ General Public License can be found in '/usr/share/common-licenses/LGPL-2.1'.
+
+License: LGPL-2.1+
+ This library is free software; you can redistribute it and/or
+ modify it under the terms of the GNU Lesser General Public
+ License as published by the Free Software Foundation; either
+ version 2.1 of the License, or (at your option) any later version.
+ .
+ This library is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ Lesser General Public License for more details.
+ .
+ You should have received a copy of the GNU Lesser General Public License along
+ with this library; if not, write to the Free Software Foundation, Inc., 51
+ Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+ .
+ On Debian systems, the complete text of version 2 of the GNU Library General
+ Public License can be found in `/usr/share/common-licenses/LGPL-2.1'.

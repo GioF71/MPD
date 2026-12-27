@@ -1,3 +1,13 @@
 /output/
 
 __pycache__/
+
+# Debian packaging build artifacts
+/debian/.debhelper/
+/debian/files
+/debian/debhelper-build-stamp
+/debian/mpd/
+/debian/mpd-dbgsym/
+/debian/tmp/
+/debian/*.debhelper
+/debian/*.substvars

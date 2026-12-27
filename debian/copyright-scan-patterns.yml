@@ -1,0 +1,19 @@
+---
+check:
+  suffixes:
+  - cxx
+  - hxx
+ignore:
+  pattern:
+  - /AUTHORS
+  - /COPYING
+  - /LICENSES/
+  - /NEWS
+  - /android/
+  - /debian/tests/
+  - /test/
+  - /win32/
+  - /.github/
+  suffixes:
+  - generic
+  - rst
