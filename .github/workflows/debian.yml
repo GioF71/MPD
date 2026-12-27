@@ -1,0 +1,134 @@
+---
+name: Debian packages and APT repository
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - ups
+      - debian-packaging
+    tags:
+      - 'v*-ups*'
+  pull_request:
+    paths:
+      - 'debian/**'
+      - '.github/workflows/debian.yml'
+      - '.github/scripts/build-deb.sh'
+      - '.github/scripts/publish-apt-repo.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }} package
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+            qemu: false
+            jobs: 4
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            qemu: false
+            jobs: 4
+          - arch: armhf
+            platform: linux/arm/v7
+            runner: ubuntu-latest
+            qemu: true
+            jobs: 2
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: all
+
+      - name: Build Debian package
+        env:
+          DEBIAN_SUITE: trixie
+          PLATFORM: ${{ matrix.platform }}
+          DEB_ARCH: ${{ matrix.arch }}
+          JOBS: ${{ matrix.jobs }}
+          ARTIFACT_DIR: ${{ github.workspace }}/artifacts
+        run: ./.github/scripts/build-deb.sh
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ matrix.arch }}
+          path: artifacts/*.deb
+          if-no-files-found: error
+
+  publish:
+    name: Publish APT repository to GitHub Pages
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Debian packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Install repository tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            apt-utils gnupg ca-certificates
+
+      - name: Generate signed APT repository
+        env:
+          DEBIAN_SUITE: trixie
+          ARCHITECTURES: amd64 arm64 armhf
+          ARTIFACTS_DIR: artifacts
+          SITE_DIR: site
+          REPO_URL: ${{ vars.APT_REPO_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+          APT_GPG_KEY_ID: ${{ secrets.APT_GPG_KEY_ID }}
+        run: ./.github/scripts/publish-apt-repo.sh
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+#
+# Build a binary Debian package inside a container for the target Debian
+# release and architecture.
+#
+# Environment variables:
+#   DEBIAN_SUITE      Debian release codename (default: trixie)
+#   PLATFORM          Docker platform (default: linux/amd64)
+#   DEB_ARCH          Debian architecture (default: amd64)
+#   IMAGE             Build container image (default: debian:<suite>-slim)
+#   CONTAINER_ENGINE  Container engine (default: docker)
+#   JOBS              Parallel build jobs (default: nproc)
+#   ARTIFACT_DIR      Output directory for .deb files (default: ./artifacts)
+
+set -euo pipefail
+
+DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
+PLATFORM="${PLATFORM:-linux/amd64}"
+DEB_ARCH="${DEB_ARCH:-amd64}"
+IMAGE="${IMAGE:-debian:${DEBIAN_SUITE}-slim}"
+CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
+JOBS="${JOBS:-$(nproc)}"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+OUT_DIR="${ARTIFACT_DIR:-$ROOT/artifacts}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir -p "$WORK/src" "$WORK/out" "$OUT_DIR"
+
+# Copy the working tree without VCS data, build outputs, or previous Debian
+# build artifacts.
+tar -C "$ROOT" \
+  --exclude=./.git \
+  --exclude=./output \
+  --exclude=./build \
+  --exclude=./artifacts \
+  --exclude=./debian/.debhelper \
+  --exclude=./debian/files \
+  --exclude=./debian/mpd \
+  --exclude=./debian/mpd-dbgsym \
+  --exclude=./debian/tmp \
+  --exclude='./debian/*.debhelper' \
+  --exclude='./debian/*.substvars' \
+  --exclude='./obj-*' \
+  -cf - . | tar -xf - -C "$WORK/src"
+
+echo "Building Debian ${DEBIAN_SUITE} package for ${DEB_ARCH} (${PLATFORM})"
+echo "Container image: ${IMAGE}, jobs: ${JOBS}"
+
+"$CONTAINER_ENGINE" run --rm \
+  --platform "$PLATFORM" \
+  -v "$WORK:/work" \
+  -w /work/src \
+  -e DEBIAN_FRONTEND=noninteractive \
+  -e DEB_ARCH="$DEB_ARCH" \
+  -e JOBS="$JOBS" \
+  "$IMAGE" \
+  bash -c '
+    set -euo pipefail
+
+    apt-get update -qq
+    apt-get install -y --no-install-recommends \
+      build-essential fakeroot devscripts equivs ca-certificates
+
+    # Install all Build-Depends declared in debian/control.
+    mk-build-deps --install --remove \
+      --tool "apt-get -y --no-install-recommends" debian/control
+
+    DEB_BUILD_OPTIONS=noautodbgsym \
+      dpkg-buildpackage -b -us -uc -j"${JOBS}"
+
+    deb="$(ls /work/mpd_*_"${DEB_ARCH}".deb | head -n1)"
+    cp "$deb" /work/out/
+  '
+
+cp "$WORK"/out/*.deb "$OUT_DIR"/
+ls -lh "$OUT_DIR"/*.deb
