@@ -48,16 +48,25 @@ tar -C "$ROOT" \
 echo "Building Debian ${DEBIAN_SUITE} package for ${DEB_ARCH} (${PLATFORM})"
 echo "Container image: ${IMAGE}, jobs: ${JOBS}"
 
+# Keep the source mount read-only and perform the build inside the container
+# filesystem. Only the resulting .deb is copied into the host-owned output
+# directory; this avoids leaving root-owned build trees on the host (which
+# cannot be removed by the unprivileged CI user).
 "$CONTAINER_ENGINE" run --rm \
   --platform "$PLATFORM" \
-  -v "$WORK:/work" \
-  -w /work/src \
+  -v "$WORK/src:/src:ro" \
+  -v "$WORK/out:/out" \
+  -w / \
   -e DEBIAN_FRONTEND=noninteractive \
   -e DEB_ARCH="$DEB_ARCH" \
   -e JOBS="$JOBS" \
   "$IMAGE" \
   bash -c '
     set -euo pipefail
+
+    mkdir -p /build/src
+    cp -a /src/. /build/src/
+    cd /build/src
 
     apt-get update -qq
     apt-get install -y --no-install-recommends \
@@ -70,8 +79,8 @@ echo "Container image: ${IMAGE}, jobs: ${JOBS}"
     DEB_BUILD_OPTIONS=noautodbgsym \
       dpkg-buildpackage -b -us -uc -j"${JOBS}"
 
-    deb="$(ls /work/mpd_*_"${DEB_ARCH}".deb | head -n1)"
-    cp "$deb" /work/out/
+    deb="$(ls /build/mpd_*_"${DEB_ARCH}".deb | head -n1)"
+    cp "$deb" /out/
   '
 
 cp "$WORK"/out/*.deb "$OUT_DIR"/
