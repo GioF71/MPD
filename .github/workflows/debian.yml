@@ -4,10 +4,6 @@ name: Debian packages and APT repository
 on:
   workflow_dispatch:
   push:
-    branches:
-      - master
-      - ups
-      - debian-packaging
     tags:
       - 'v*-ups*'
   pull_request:
