@@ -25,6 +25,7 @@ The initial implementation targets **Debian trixie** only, published on
 | `linux/amd64` | `amd64` | Native build. |
 | `linux/arm64/v8` | `arm64` | Native ARM64 runner or cross/emulated build. |
 | `linux/arm/v7` | `armhf` | ARM32 hard-float; QEMU emulation is slow, native ARMv7 builder preferred. |
+| `linux/arm/v5` | `armel` | ARM32 EABI soft-float (ARMv5); QEMU emulation is slow, native ARMv5 builder preferred. |
 
 ## Target Debian Releases
 
@@ -49,7 +50,7 @@ suites:
 - Package builds and passes its unit tests inside a `debian:trixie-slim`
   container on amd64 (GCC 14, meson 1.7, glibc 2.41, fmt 10, ICU 76,
   ffmpeg 7.1).
-- Published architectures: `amd64`, `arm64`, `armhf`.
+- Published architectures: `amd64`, `arm64`, `armhf`, `armel`.
 
 ### Bookworm (oldstable)
 
@@ -139,10 +140,10 @@ reference for each binary release.
 - `.github/scripts/build-deb.sh` builds a `.deb` in a
   `debian:trixie-slim` container for the requested platform/architecture.
 - `.github/workflows/debian.yml` builds `amd64` (native), `arm64` (native
-  `ubuntu-24.04-arm`), and `armhf` (QEMU), then generates the repository and
-  deploys it to GitHub Pages.
+  `ubuntu-24.04-arm`), `armhf` (QEMU/ARMv7), and `armel` (QEMU/ARMv5), then
+  generates the repository and deploys it to GitHub Pages.
 - `.github/scripts/publish-apt-repo.sh` generates `pool/`,
-  `dists/trixie/main/binary-{amd64,arm64,armhf}/Packages*`, `Release`,
+  `dists/trixie/main/binary-{amd64,arm64,armhf,armel}/Packages*`, `Release`,
   `InRelease`, `Release.gpg`, the public key
   `mpd-ups-archive-keyring.asc`, and an `index.html` with install commands.
 - The public key uses a dedicated GPG signing key; the private key and
@@ -200,16 +201,16 @@ reference for each binary release.
 
 Build as a matrix of **codename × architecture**:
 
-- `bookworm` × `{amd64, arm64, armhf}`
-- `trixie` × `{amd64, arm64, armhf}`
-- Optional experimental: `sid` × `{amd64, arm64, armhf}`
+- `bookworm` × `{amd64, arm64, armhf, armel}`
+- `trixie` × `{amd64, arm64, armhf, armel}`
+- Optional experimental: `sid` × `{amd64, arm64, armhf, armel}`
 
 Runner suggestions:
 
 - `amd64`: native `ubuntu-latest` runner.
 - `arm64`: native `ubuntu-24.04-arm` runner where available.
-- `armhf`: QEMU (`docker/setup-qemu-action`) or a native ARMv7 builder.
-  QEMU C++ builds are slow and should use caching.
+- `armhf` / `armel`: QEMU (`docker/setup-qemu-action`) or native ARMv7 /
+  ARMv5 builders. QEMU C++ builds are slow and should use caching.
 - Containers: `debian:bookworm-slim` / `debian:trixie-slim`; for bookworm,
   enable `bookworm-backports` in the build container to obtain a recent meson.
 - Local podman builds on the Manjaro host currently require installing
@@ -225,7 +226,7 @@ scheduled rebuild job.
 | Task | One-time effort |
 | --- | --- |
 | Debian packaging (`debian/`, build deps, systemd, shlibdeps) | 4–8 hours |
-| Multi-arch build setup (amd64/arm64/armhf) | 3–6 hours |
+| Multi-arch build setup (amd64/arm64/armhf/armel) | 3–6 hours |
 | Apt repo generation, GPG signing, hosting, install docs | 2–4 hours |
 | Optional CI automation for releases | 2–4 hours |
 | **Trixie-only MVP** | **~1 day (6–10 hours)** |

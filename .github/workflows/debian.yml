@@ -43,6 +43,11 @@ jobs:
             runner: ubuntu-latest
             qemu: true
             jobs: 2
+          - arch: armel
+            platform: linux/arm/v5
+            runner: ubuntu-latest
+            qemu: true
+            jobs: 2
 
     steps:
       - name: Checkout
@@ -108,7 +113,7 @@ jobs:
       - name: Generate signed APT repository
         env:
           DEBIAN_SUITE: trixie
-          ARCHITECTURES: amd64 arm64 armhf
+          ARCHITECTURES: amd64 arm64 armhf armel
           ARTIFACTS_DIR: artifacts
           SITE_DIR: site
           REPO_URL: ${{ vars.APT_REPO_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}

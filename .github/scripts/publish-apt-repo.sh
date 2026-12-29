@@ -11,7 +11,7 @@
 #   APT_GPG_KEY_ID       Key ID/fingerprint to use for signing
 #   DEBIAN_SUITE         Suite/codename to publish (default: trixie)
 #   ARCHITECTURES        Space-separated Debian architectures
-#                        (default: "amd64 arm64 armhf")
+#                        (default: "amd64 arm64 armhf armel")
 #   ARTIFACTS_DIR        Directory containing built .deb files
 #                        (default: ./artifacts)
 #   SITE_DIR             Output repository root (default: ./site)
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
-ARCHITECTURES="${ARCHITECTURES:-amd64 arm64 armhf}"
+ARCHITECTURES="${ARCHITECTURES:-amd64 arm64 armhf armel}"
 COMPONENT="main"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-artifacts}"
 SITE_DIR="${SITE_DIR:-site}"
