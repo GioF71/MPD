@@ -691,15 +691,30 @@ frequency_match(const AudioFormat &needle, const Alsa::AllowedFormat &allowed)
 }
 
 const Alsa::AllowedFormat &
-AlsaOutput::BestMatch(const AudioFormat &needle) const {
+AlsaOutput::BestMatch(const AudioFormat &needle) const
+{
 	assert(!allowed_formats.empty());
 
-	if (this->integer_upsampling && !(needle.format == SampleFormat::DSD) && (needle.sample_rate > 0)) {
-			for (const auto &current_allowed : allowed_formats) {
-				if (current_allowed.format.sample_rate > 0) {
-					if (compatible(needle, current_allowed)) {
-						return current_allowed;
+	/* Restrict integer upsampling to the allowed formats, but always
+	   fall through to the regular allowed_formats matching below. */
+	if (integer_upsampling && needle.format != SampleFormat::DSD &&
+	    needle.sample_rate > 0) {
+		bool integer_upsampling_is_allowed =
+			integer_upsampling_allowed.empty();
+		if (!integer_upsampling_is_allowed) {
+			for (const auto &i : integer_upsampling_allowed) {
+				if (frequency_match(needle, i)) {
+					integer_upsampling_is_allowed = true;
+					break;
 				}
+			}
+		}
+
+		if (integer_upsampling_is_allowed) {
+			for (const auto &i : allowed_formats) {
+				if (i.format.sample_rate > 0 &&
+				    compatible(needle, i))
+					return i;
 			}
 		}
 	}
@@ -727,22 +742,10 @@ AlsaOutput::Open(AudioFormat &audio_format)
 		dop = dop_setting;
 #endif
 
-    bool allow_best_match = true;
-    if (this->integer_upsampling && !this->integer_upsampling_allowed.empty()) {
-        allow_best_match = false; //unless allowed
-        for (const auto &current_allowed : this->integer_upsampling_allowed) {
-            if (!allow_best_match) {
-                if (frequency_match(audio_format, current_allowed)) {
-                    allow_best_match = true;
-                }
-            }
-        }
-    }
-    if (allow_best_match && !allowed_formats.empty()) {
-        const auto &a = BestMatch(audio_format);
-        audio_format.ApplyMask(a.format);
-
-        #ifdef ENABLE_DSD
+		if (!allowed_formats.empty()) {
+			const auto &a = BestMatch(audio_format);
+			audio_format.ApplyMask(a.format);
+#ifdef ENABLE_DSD
 			dop = a.dop;
 #endif
 		}
