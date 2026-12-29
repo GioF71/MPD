@@ -678,10 +678,17 @@ AlsaOutput::SetupOrDop(AudioFormat &audio_format, PcmExport::Params &params
 static bool
 compatible(const AudioFormat &needle, const Alsa::AllowedFormat &allowed)
 {
+	/* DSD has a higher enum value than the PCM formats, but must
+	   never be selected as an integer upsampling target for PCM. */
 	return
-		(allowed.format.sample_rate % needle.sample_rate) == 0  &&
-		(allowed.format.format == SampleFormat::UNDEFINED || allowed.format.format >= needle.format) &&
-		(allowed.format.channels == 0 || allowed.format.channels >= needle.channels);
+		needle.sample_rate > 0 &&
+		allowed.format.sample_rate > 0 &&
+		allowed.format.sample_rate % needle.sample_rate == 0 &&
+		allowed.format.format != SampleFormat::DSD &&
+		(allowed.format.format == SampleFormat::UNDEFINED ||
+		 allowed.format.format >= needle.format) &&
+		(allowed.format.channels == 0 ||
+		 allowed.format.channels >= needle.channels);
 }
 
 static bool
