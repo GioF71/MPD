@@ -2,8 +2,11 @@
 include /usr/share/dpkg/architecture.mk
 
 WITH_SHINE_VORBIS_TREMOR=-Dshine=disabled -Dvorbis=enabled -Dvorbisenc=enabled -Dtremor=disabled
+WITH_ATOMIC=
 ifeq ($(DEB_HOST_ARCH), armel)
 WITH_SHINE_VORBIS_TREMOR=-Dshine=enabled -Dvorbis=disabled -Dvorbisenc=disabled -Dtremor=enabled
+# ARMv5/armel lacks 64-bit atomics used by std::atomic<FloatDuration>.
+WITH_ATOMIC=-Dcpp_link_args=-latomic
 endif
 
 # systemd, alsa and io_uring on linux arches only
@@ -124,7 +127,7 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 	dh $@ --with sphinxdoc
 
 override_dh_auto_configure:
-	dh_auto_configure -- -Db_ndebug=true $(WITH_SHINE_VORBIS_TREMOR) $(WITH_LINUX) \
+	dh_auto_configure -- -Db_ndebug=true $(WITH_SHINE_VORBIS_TREMOR) $(WITH_LINUX) $(WITH_ATOMIC) \
 		$(RUN_TESTS) \
 		$(ENABLE_ARCHIVES) \
 		$(ENABLE_AUTODISCOVERY) \
