@@ -55,5 +55,9 @@ Pending improvements and maintenance tasks for this fork.
 - [ ] Add a scheduled APT smoke test (weekly or monthly) that installs from
   `https://giof71.github.io/MPD` in a fresh `debian:trixie-slim` container,
   plus an install check after publishing.
-- [ ] Later: consider bookworm support and/or experimental sid according to
+- [x] Add Debian bookworm support with `trixie/v*` and `bookworm/v*` tag
+  triggers, `apt-repo` persistent state, and suite-specific pools.
+- [ ] Add `trixie/v*` and `bookworm/v*` tag rules to the `github-pages`
+  environment deployment policy.
+- [ ] Later: consider experimental sid support according to
   `doc/debian-repo.md`.

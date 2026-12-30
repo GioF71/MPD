@@ -63,9 +63,6 @@ if [[ -n "${APT_GPG_PASSPHRASE:-}" ]]; then
   GPG_SIGN+=(--passphrase "$APT_GPG_PASSPHRASE")
 fi
 
-rm -rf "$SITE_DIR"
-mkdir -p "$SITE_DIR/pool/main/m/mpd" "$SITE_DIR/dists/$DEBIAN_SUITE"
-
 shopt -s nullglob
 for arch in $ARCHITECTURES; do
   debs=("$ARTIFACTS_DIR"/mpd_*_"$arch".deb)
@@ -73,19 +70,29 @@ for arch in $ARCHITECTURES; do
     echo "::error::No .deb found for architecture ${arch} in ${ARTIFACTS_DIR}" >&2
     exit 1
   fi
-  cp "${debs[@]}" "$SITE_DIR/pool/main/m/mpd/"
+done
+
+# SITE_DIR is a persistent checkout and may contain other Debian suites.
+# Replace only the current suite's pool directory and metadata.
+SUITE_POOL="pool/$DEBIAN_SUITE/$COMPONENT/m/mpd"
+rm -rf "$SITE_DIR/$SUITE_POOL" "$SITE_DIR/dists/$DEBIAN_SUITE"
+mkdir -p "$SITE_DIR/$SUITE_POOL" "$SITE_DIR/dists/$DEBIAN_SUITE"
+
+for arch in $ARCHITECTURES; do
+  debs=("$ARTIFACTS_DIR"/mpd_*_"$arch".deb)
+  cp "${debs[@]}" "$SITE_DIR/$SUITE_POOL/"
 done
 
 for arch in $ARCHITECTURES; do
   bin_dir="$SITE_DIR/dists/$DEBIAN_SUITE/$COMPONENT/binary-$arch"
-  pool_dir="$WORK/$arch/pool/main/m/mpd"
+  pool_dir="$WORK/$arch/$SUITE_POOL"
   mkdir -p "$bin_dir" "$pool_dir"
 
   # apt-ftparchive records paths relative to the current directory. Stage an
   # architecture-specific pool so that each Packages file lists only its own
-  # architecture while retaining the canonical pool/main/m/mpd path.
-  cp "$SITE_DIR"/pool/main/m/mpd/mpd_*_"$arch".deb "$pool_dir/"
-  (cd "$WORK/$arch" && apt-ftparchive packages pool/main/m/mpd) \
+  # architecture while retaining the canonical pool/trixie|bookworm path.
+  cp "$SITE_DIR"/"$SUITE_POOL"/mpd_*_"$arch".deb "$pool_dir/"
+  (cd "$WORK/$arch" && apt-ftparchive packages "$SUITE_POOL") \
     > "$bin_dir/Packages"
   gzip -9nc "$bin_dir/Packages" > "$bin_dir/Packages.gz"
   xz -9c "$bin_dir/Packages" > "$bin_dir/Packages.xz"
@@ -121,12 +128,24 @@ cat > "$SITE_DIR/index.html" <<EOF
 </head>
 <body>
   <h1>MPD UPS APT Repository</h1>
-  <p>Signed packages for Debian ${DEBIAN_SUITE} (${ARCHITECTURES}).</p>
+  <p>Signed packages for Debian trixie and bookworm (${ARCHITECTURES}).</p>
+
+  <h2>Debian trixie</h2>
   <pre>
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL ${REPO_URL}/${KEYRING_NAME} -o /etc/apt/keyrings/mpd-ups.asc
 sudo chmod a+r /etc/apt/keyrings/mpd-ups.asc
-echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] ${REPO_URL} ${DEBIAN_SUITE} main" | sudo tee /etc/apt/sources.list.d/mpd-ups.list
+echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] ${REPO_URL} trixie main" | sudo tee /etc/apt/sources.list.d/mpd-ups.list
+sudo apt update
+sudo apt install mpd
+  </pre>
+
+  <h2>Debian bookworm</h2>
+  <pre>
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL ${REPO_URL}/${KEYRING_NAME} -o /etc/apt/keyrings/mpd-ups.asc
+sudo chmod a+r /etc/apt/keyrings/mpd-ups.asc
+echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] ${REPO_URL} bookworm main" | sudo tee /etc/apt/sources.list.d/mpd-ups.list
 sudo apt update
 sudo apt install mpd
   </pre>
@@ -134,5 +153,5 @@ sudo apt install mpd
 </html>
 EOF
 
-echo "Repository generated in ${SITE_DIR}:"
-find "$SITE_DIR" -maxdepth 5 -type f | sort
+echo "Repository generated in ${SITE_DIR} for ${DEBIAN_SUITE}:"
+find "$SITE_DIR" -maxdepth 7 -type f | sort

@@ -58,6 +58,7 @@ echo "Container image: ${IMAGE}, jobs: ${JOBS}"
   -v "$WORK/out:/out" \
   -w / \
   -e DEBIAN_FRONTEND=noninteractive \
+  -e DEBIAN_SUITE="$DEBIAN_SUITE" \
   -e DEB_ARCH="$DEB_ARCH" \
   -e JOBS="$JOBS" \
   "$IMAGE" \
@@ -68,9 +69,19 @@ echo "Container image: ${IMAGE}, jobs: ${JOBS}"
     cp -a /src/. /build/src/
     cd /build/src
 
+    if [ "${DEBIAN_SUITE}" = bookworm ]; then
+      echo "deb http://deb.debian.org/debian bookworm-backports main" \
+        > /etc/apt/sources.list.d/backports.list
+    fi
+
     apt-get update -qq
     apt-get install -y --no-install-recommends \
       build-essential fakeroot devscripts equivs ca-certificates
+
+    if [ "${DEBIAN_SUITE}" = bookworm ]; then
+      # MPD 0.25.x requires meson >= 1.2; bookworm main has 1.0.1.
+      apt-get install -y --no-install-recommends -t bookworm-backports meson
+    fi
 
     # Install all Build-Depends declared in debian/control.
     mk-build-deps --install --remove \

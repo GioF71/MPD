@@ -3,8 +3,19 @@ name: Debian packages and APT repository
 
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Debian release suite'
+        required: true
+        default: trixie
+        type: choice
+        options:
+          - trixie
+          - bookworm
   push:
     tags:
+      - 'trixie/v*'
+      - 'bookworm/v*'
       - 'v*-ups*'
   pull_request:
     paths:
@@ -53,6 +64,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Determine Debian suite
+        id: suite
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SUITE: ${{ inputs.suite }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            suite="$INPUT_SUITE"
+          else
+            case "$REF_NAME" in
+              bookworm/v*) suite="bookworm" ;;
+              trixie/v*) suite="trixie" ;;
+              *) suite="trixie" ;;
+            esac
+          fi
+          case "$suite" in
+            trixie|bookworm) ;;
+            *) echo "::error::Unsupported Debian suite: $suite"; exit 1 ;;
+          esac
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+
       - name: Set up QEMU
         if: matrix.qemu
         uses: docker/setup-qemu-action@v4
@@ -61,7 +94,7 @@ jobs:
 
       - name: Build Debian package
         env:
-          DEBIAN_SUITE: trixie
+          DEBIAN_SUITE: ${{ steps.suite.outputs.suite }}
           PLATFORM: ${{ matrix.platform }}
           DEB_ARCH: ${{ matrix.arch }}
           JOBS: ${{ matrix.jobs }}
@@ -83,7 +116,7 @@ jobs:
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       actions: write
       pages: write
       id-token: write
@@ -91,12 +124,40 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
-      group: github-pages
+      group: apt-repository-publish
       cancel-in-progress: false
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Determine Debian suite
+        id: suite
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SUITE: ${{ inputs.suite }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            suite="$INPUT_SUITE"
+          else
+            case "$REF_NAME" in
+              bookworm/v*) suite="bookworm" ;;
+              trixie/v*) suite="trixie" ;;
+              *) suite="trixie" ;;
+            esac
+          fi
+          case "$suite" in
+            trixie|bookworm) ;;
+            *) echo "::error::Unsupported Debian suite: $suite"; exit 1 ;;
+          esac
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout APT repository state
+        uses: actions/checkout@v7
+        with:
+          ref: apt-repo
+          path: site
 
       - name: Download Debian packages
         uses: actions/download-artifact@v8
@@ -113,7 +174,7 @@ jobs:
 
       - name: Generate signed APT repository
         env:
-          DEBIAN_SUITE: trixie
+          DEBIAN_SUITE: ${{ steps.suite.outputs.suite }}
           ARCHITECTURES: amd64 arm64 armhf armel
           ARTIFACTS_DIR: artifacts
           SITE_DIR: site
@@ -122,6 +183,21 @@ jobs:
           APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
           APT_GPG_KEY_ID: ${{ secrets.APT_GPG_KEY_ID }}
         run: ./.github/scripts/publish-apt-repo.sh
+
+      - name: Commit APT repository state
+        working-directory: site
+        env:
+          DEBIAN_SUITE: ${{ steps.suite.outputs.suite }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to APT repository state"
+          else
+            git commit -m "apt: update ${DEBIAN_SUITE} suite"
+            git push origin HEAD:apt-repo
+          fi
 
       - name: Delete old Pages artifacts
         env:

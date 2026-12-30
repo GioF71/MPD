@@ -3,7 +3,7 @@
 This document collects the considerations for publishing `.deb` packages of
 this MPD fork in a signed Debian/apt repository.
 
-The initial implementation targets **Debian trixie** only, published on
+The implementation targets **Debian bookworm and trixie**, published on
 **GitHub Pages** at `https://giof71.github.io/MPD/`.
 
 ## Source State
@@ -46,7 +46,7 @@ suites:
 
 ### Trixie (current stable)
 
-- **Initial and currently implemented target.**
+- Supported target.
 - Package builds and passes its unit tests inside a `debian:trixie-slim`
   container on amd64 (GCC 14, meson 1.7, glibc 2.41, fmt 10, ICU 76,
   ffmpeg 7.1).
@@ -54,18 +54,18 @@ suites:
 
 ### Bookworm (oldstable)
 
-- Supportable, but requires its own build and repository suite.
+- Supported target, built separately from trixie.
 - Bookworm ships `meson 1.0.1`, while MPD 0.25.3 requires `meson >= 1.2`.
-  Use `meson` from `bookworm-backports` (1.7.0) in the build container only;
-  the resulting package does not depend on meson.
-- Bookworm ships GCC 12.2. Note that MPD 0.25.3's `meson.build` warns that
-  GCC < 14 (and clang < 19) is too old; `doc/developer.rst` still mentions
-  GCC 12, so an actual test build is required to determine whether it
-  compiles cleanly or needs patches.
-- Older runtime/build dependencies (fmt 9.1, ffmpeg 5.1, ICU 72, liburing 2.3,
-  libopenmpt 0.6.9, etc.) are the main unknown. A test build is needed; small
-  compatibility patches or disabling an incompatible optional plugin may be
-  required.
+  The build container enables `bookworm-backports` and installs `meson`
+  (1.7.0) from there only; the resulting package does not depend on meson.
+- Bookworm ships GCC 12.2. It warns that GCC < 14 is old, and rejects a few
+  C++23 `constexpr` constructs accepted by newer compilers. These are fixed
+  for all suites by `debian/patches/bookworm-gcc12.patch` (remove
+  `constexpr` from `GetSteadyPart()` / `ThisFrameSpan()`, and make the
+  `bits_per_word` local in `ClearBitsAfter()` non-static).
+- The amd64 package builds and passes all 33 unit tests with bookworm's
+  GCC 12.2, meson 1.7.0, glibc 2.36, fmt 9.1, ffmpeg 5.1, ICU 72, liburing
+  2.3, and libopenmpt 0.6.9.
 - Official bookworm `mpd` is 0.23.12, so a `0.25.3+ups1-1` package sorts
   higher and is selected by apt when the repository is enabled.
 
@@ -134,18 +134,31 @@ MPD is GPLv2. Publish the corresponding source package (`.dsc`, orig tarball,
 Debian tarball) in the repository source section or provide an exact source
 reference for each binary release.
 
-## Initial Implementation (Trixie + GitHub Pages)
+## Implementation (Bookworm + Trixie on GitHub Pages)
 
-- `debian/` contains the trixie packaging (`mpd 0.25.3+ups1-1`).
+- `debian/` contains the packaging for `mpd 0.25.3+ups1-1`.
+- Builds are selected per suite by tag prefix:
+  - `trixie/v*` -> trixie build and publish
+  - `bookworm/v*` -> bookworm build and publish
+  - legacy `v*-ups*` tags map to trixie
+  - `workflow_dispatch` has a `suite` choice (`trixie` / `bookworm`)
+  - pull requests build trixie only (publish skipped)
 - `.github/scripts/build-deb.sh` builds a `.deb` in a
-  `debian:trixie-slim` container for the requested platform/architecture.
+  `debian:trixie-slim` or `debian:bookworm-slim` container for the requested
+  platform/architecture. For bookworm it adds `bookworm-backports` and
+  installs meson from there before installing `Build-Depends`.
 - `.github/workflows/debian.yml` builds `amd64` (native), `arm64` (native
   `ubuntu-24.04-arm`), `armhf` (QEMU/ARMv7), and `armel` (QEMU/ARMv5), then
   generates the repository and deploys it to GitHub Pages.
-- `.github/scripts/publish-apt-repo.sh` generates `pool/`,
-  `dists/trixie/main/binary-{amd64,arm64,armhf,armel}/Packages*`, `Release`,
+- `.github/scripts/publish-apt-repo.sh` updates the persistent repository
+  tree without removing other suites. It generates `pool/<suite>/main/m/mpd/`,
+  `dists/<suite>/main/binary-{amd64,arm64,armhf,armel}/Packages*`, `Release`,
   `InRelease`, `Release.gpg`, the public key
   `mpd-ups-archive-keyring.asc`, and an `index.html` with install commands.
+- The full repository tree is stored in the `apt-repo` branch; the publish job
+  checks out that branch, updates only the selected suite, commits the result,
+  and then deploys it via GitHub Pages Actions. Job-level concurrency
+  `apt-repository-publish` serializes publishes from different suite runs.
 - The public key uses a dedicated GPG signing key; the private key and
   optional passphrase are supplied to CI via GitHub Actions secrets
   `APT_GPG_PRIVATE_KEY`, `APT_GPG_PASSPHRASE` (optional), and
@@ -154,6 +167,9 @@ reference for each binary release.
   (Settings -> Pages). The published URL defaults to
   `https://giof71.github.io/MPD/` and can be overridden with a repository
   variable `APT_REPO_URL`.
+- The `github-pages` environment's deployment branch/tag rules must allow the
+  branch `debian-packaging` and tag patterns `v*-ups*`, `trixie/v*`, and
+  `bookworm/v*`.
 - Generate the signing key once, for example:
 
   ```bash
@@ -173,15 +189,24 @@ reference for each binary release.
   https://giof71.github.io/MPD/
   ├── index.html
   ├── mpd-ups-archive-keyring.asc
-  ├── pool/main/m/mpd/mpd_0.25.3+ups1-1_<arch>.deb
-  └── dists/trixie/
-      ├── InRelease
-      ├── Release
-      ├── Release.gpg
-      └── main/binary-<arch>/Packages{,.gz,.xz}
+  ├── pool/
+  │   ├── bookworm/main/m/mpd/mpd_0.25.3+ups1-1_<arch>.deb
+  │   └── trixie/main/m/mpd/mpd_0.25.3+ups1-1_<arch>.deb
+  └── dists/
+      ├── bookworm/
+      │   ├── InRelease
+      │   ├── Release
+      │   ├── Release.gpg
+      │   └── main/binary-<arch>/Packages{,.gz,.xz}
+      └── trixie/
+          ├── InRelease
+          ├── Release
+          ├── Release.gpg
+          └── main/binary-<arch>/Packages{,.gz,.xz}
   ```
 
-- User configuration for Debian trixie:
+- User configuration for Debian trixie (use `bookworm` in place of `trixie`
+  on Debian bookworm):
 
   ```bash
   sudo install -m 0755 -d /etc/apt/keyrings
@@ -194,12 +219,12 @@ reference for each binary release.
   sudo apt install mpd
   ```
 
-  Never point a bookworm system at the trixie suite or vice versa. Bookworm
-  support, if added later, needs its own build and its own repository suite.
+  Never point a bookworm system at the trixie suite or vice versa.
 
 ## CI Build Matrix
 
-Build as a matrix of **codename × architecture**:
+Each workflow run selects one Debian suite (from the tag prefix or dispatch
+input), then builds the architecture matrix for that suite:
 
 - `bookworm` × `{amd64, arm64, armhf, armel}`
 - `trixie` × `{amd64, arm64, armhf, armel}`
@@ -239,7 +264,7 @@ scheduled rebuild job.
 
 ## Open Decisions
 
-1. Whether/when to add bookworm and an experimental sid suite.
+1. Whether to add an experimental sid suite.
 2. Signing key ownership/rotation and whether to set a passphrase.
 3. Whether to ship both upstream and patched binaries in the packages.
 4. Whether to publish Debian source packages alongside the binary packages.
