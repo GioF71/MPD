@@ -145,8 +145,11 @@ reference for each binary release.
   - pull requests build trixie only (publish skipped)
 - `.github/scripts/build-deb.sh` builds a `.deb` in a
   `debian:trixie-slim` or `debian:bookworm-slim` container for the requested
-  platform/architecture. For bookworm it adds `bookworm-backports` and
-  installs meson from there before installing `Build-Depends`.
+  platform/architecture. For bookworm armel it uses
+  `arm32v5/debian:bookworm-slim` because the official `debian:bookworm-slim`
+  manifest has no `linux/arm/v5` entry. For bookworm it adds
+  `bookworm-backports` and installs meson from there before installing
+  `Build-Depends`.
 - `.github/workflows/debian.yml` builds `amd64` (native), `arm64` (native
   `ubuntu-24.04-arm`), `armhf` (QEMU/ARMv7), and `armel` (QEMU/ARMv5), then
   generates the repository and deploys it to GitHub Pages.

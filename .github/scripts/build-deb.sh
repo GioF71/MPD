@@ -7,7 +7,8 @@
 #   DEBIAN_SUITE      Debian release codename (default: trixie)
 #   PLATFORM          Docker platform (default: linux/amd64)
 #   DEB_ARCH          Debian architecture (default: amd64)
-#   IMAGE             Build container image (default: debian:<suite>-slim)
+#   IMAGE             Build container image (default: debian:<suite>-slim,
+#                     or arm32v5/debian:bookworm-slim for bookworm armel)
 #   CONTAINER_ENGINE  Container engine (default: docker)
 #   JOBS              Parallel build jobs (default: nproc)
 #   ARTIFACT_DIR      Output directory for .deb files (default: ./artifacts)
@@ -17,7 +18,15 @@ set -euo pipefail
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 PLATFORM="${PLATFORM:-linux/amd64}"
 DEB_ARCH="${DEB_ARCH:-amd64}"
-IMAGE="${IMAGE:-debian:${DEBIAN_SUITE}-slim}"
+if [[ -z "${IMAGE:-}" ]]; then
+  if [[ "$DEBIAN_SUITE" == bookworm && "$DEB_ARCH" == armel ]]; then
+    # The official debian:bookworm-slim manifest has no linux/arm/v5 entry;
+    # the architecture-specific Docker Hub image does.
+    IMAGE="arm32v5/debian:bookworm-slim"
+  else
+    IMAGE="debian:${DEBIAN_SUITE}-slim"
+  fi
+fi
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
 JOBS="${JOBS:-$(nproc)}"
 
