@@ -155,6 +155,8 @@ reference for each binary release.
   `dists/<suite>/main/binary-{amd64,arm64,armhf,armel}/Packages*`, `Release`,
   `InRelease`, `Release.gpg`, the public key
   `mpd-ups-archive-keyring.asc`, and an `index.html` with install commands.
+  It also generates a static `index.html` in every repository directory so
+  the Pages site can be browsed directly from the root URL.
 - The full repository tree is stored in the `apt-repo` branch; the publish job
   checks out that branch, updates only the selected suite, commits the result,
   and then deploys it via GitHub Pages Actions. Job-level concurrency

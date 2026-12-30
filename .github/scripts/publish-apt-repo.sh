@@ -149,9 +149,49 @@ echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] ${REPO_URL} bookworm main" |
 sudo apt update
 sudo apt install mpd
   </pre>
+
+  <h2>Browse repository files</h2>
+  <ul>
+    <li><a href="${KEYRING_NAME}">${KEYRING_NAME}</a> (signing key)</li>
+    <li><a href="dists/">dists/</a> (APT metadata)</li>
+    <li><a href="pool/">pool/</a> (packages)</li>
+  </ul>
 </body>
 </html>
 EOF
 
+generate_dir_index() {
+  local abs_dir="$1"
+  local rel="${abs_dir#"$SITE_DIR"}"
+  rel="${rel#/}"
+  local title="${rel%/}"
+
+  {
+    printf '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>%s</title>\n</head>\n<body>\n' "$title"
+    printf '<h1>%s</h1>\n' "$title"
+    printf '<p><a href="../">..</a></p>\n'
+    printf '<ul>\n'
+
+    local entry name size
+    while IFS= read -r -d '' entry; do
+      name="$(basename "$entry")"
+      printf '<li><a href="%s/">%s/</a></li>\n' "$name" "$name"
+    done < <(find "$abs_dir" -mindepth 1 -maxdepth 1 -type d -print0 | sort -z)
+
+    while IFS= read -r -d '' entry; do
+      name="$(basename "$entry")"
+      size="$(stat -c %s "$entry")"
+      printf '<li><a href="%s">%s</a> (%s bytes)</li>\n' "$name" "$name" "$size"
+    done < <(find "$abs_dir" -mindepth 1 -maxdepth 1 -type f ! -name index.html -print0 | sort -z)
+
+    printf '</ul>\n</body>\n</html>\n'
+  } > "$abs_dir/index.html"
+}
+
+while IFS= read -r dir; do
+  generate_dir_index "$dir"
+done < <(find "$SITE_DIR" -mindepth 1 -type d \
+  ! -path "$SITE_DIR/.git" ! -path "$SITE_DIR/.git/*" | sort)
+
 echo "Repository generated in ${SITE_DIR} for ${DEBIAN_SUITE}:"
-find "$SITE_DIR" -maxdepth 7 -type f | sort
+find "$SITE_DIR" -maxdepth 7 -type f ! -path "$SITE_DIR/.git/*" | sort
