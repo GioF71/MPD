@@ -164,6 +164,8 @@ reference for each binary release.
   checks out that branch, updates only the selected suite, commits the result,
   and then deploys it via GitHub Pages Actions. Job-level concurrency
   `apt-repository-publish` serializes publishes from different suite runs.
+- `.github/workflows/deploy-apt-pages.yml` is a manual workflow that redeploys
+  the current `apt-repo` branch to GitHub Pages without rebuilding packages.
 - The public key uses a dedicated GPG signing key; the private key and
   optional passphrase are supplied to CI via GitHub Actions secrets
   `APT_GPG_PRIVATE_KEY`, `APT_GPG_PASSPHRASE` (optional), and

@@ -222,6 +222,11 @@ jobs:
           path: site
           name: github-pages-${{ github.run_attempt }}
 
+      # deploy-pages lists artifacts through the Actions results API, which can
+      # lag slightly behind a just-finished upload.
+      - name: Wait for Pages artifact propagation
+        run: sleep 15
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
