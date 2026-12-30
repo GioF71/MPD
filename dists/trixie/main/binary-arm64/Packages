@@ -9,12 +9,12 @@ Installed-Size: 3079
 Pre-Depends: init-system-helpers (>= 1.54~)
 Depends: adduser, libadplug-2.3.3-0 (>= 2.3.3+dfsg), libao4 (>= 1.1.0), libasound2t64 (>= 1.1.2), libavahi-client3 (>= 0.6.16), libavahi-common3 (>= 0.6.16), libavcodec61 (>= 7:7.1.6), libavfilter10 (>= 7:7.1.6), libavformat61 (>= 7:7.1.6), libavutil59 (>= 7:7.1.6), libbz2-1.0, libc6 (>= 2.38), libcdio-cdda2t64 (>= 10.2+2.0.0), libcdio-paranoia2t64 (>= 10.2+2.0.0), libcdio19t64 (>= 2.1.0), libchromaprint1 (>= 1.3.2), libcurl3t64-gnutls (>= 7.85), libdbus-1-3 (>= 1.10), libexpat1 (>= 2.0.1), libfaad2 (>= 2.7), libflac14 (>= 1.5.0), libfluidsynth3 (>= 2.0.5), libfmt10 (>= 10.1.1+ds1), libgcc-s1 (>= 3.0), libgme0 (>= 0.6.0), libicu76 (>= 76.1-1~), libid3tag0 (>= 0.15.1b), libiso9660-12 (>= 2.2.0), libixml11t64 (>= 1:1.14.0), libjack-jackd2-0 (>= 1.9.10+20150825) | libjack-0.125, libmad0 (>= 0.15.1b-3), libmikmod3 (>= 3.3.3), libmodplug1 (>= 1:0.8.8.5), libmp3lame0 (>= 3.100), libmpcdec6 (>= 1:0.1~r435), libmpdclient2t64 (>= 2.21), libmpg123-0t64 (>= 1.28.0), libnfs14 (>= 1.11.0), libogg0 (>= 1.1.0), libopenal1 (>= 1.14), libopenmpt0t64 (>= 0.5.10), libopus0 (>= 1.1), libpcre2-8-0 (>= 10.32), libpipewire-0.3-0t64 (>= 0.3.38), libpulse0 (>= 0.99.1), libsamplerate0 (>= 0.1.7), libshout3 (>= 2.4.6), libsidplayfp6 (>= 2.12.0), libsmbclient0 (>= 2:4.0.3+dfsg1), libsndfile1 (>= 1.0.20), libsndio7.0 (>= 1.8.1), libsoxr0 (>= 0.1.0), libsqlite3-0 (>= 3.5.9), libstdc++6 (>= 14), libsystemd0, libupnp17t64 (>= 1:1.14.0), liburing2 (>= 2.3), libvorbis0a (>= 1.2.3), libvorbisenc2 (>= 1.1.2), libwavpack1 (>= 5.0.0), libwildmidi2 (>= 0.4.0), libzzip-0-13t64 (>= 0.13.56), zlib1g (>= 1:1.1.4), libjs-jquery (>= 3.6.0), libjs-sphinxdoc (>= 8.1), sphinx-rtd-theme-common (>= 3.0.2+dfsg)
 Suggests: avahi-daemon, icecast2, mpd-client, pulseaudio
-Filename: pool/main/m/mpd/mpd_0.25.3+ups1-1_arm64.deb
-Size: 824664
-MD5sum: 67fe45935c5bc7b49fc29a0cd6a563fd
-SHA1: 60365a91147ce4af84580f4c8ecb706b6b0c67a6
-SHA256: 974925b36cd2aa20f8d11dbc547b004f311c71ae2512f6ac9e77e7472fcdd2df
-SHA512: e25010b7c4e5769b91b29066877855fe305a425aae60f6874d26081ffd8e7ac42724dc18258c7b9c6f11213ef315b022e83c9c1851c58361393ffffb108c6653
+Filename: pool/trixie/main/m/mpd/mpd_0.25.3+ups1-1_arm64.deb
+Size: 824076
+MD5sum: 26765ee54c80249d1db34f3c7d182694
+SHA1: ece7595f30106465d2594b746ecf02ec39217c7e
+SHA256: d3a8c8b6f51006a38d0d2ffcb71578487cf2b76c1469ed198c46c0876057e9f6
+SHA512: 38c7e0d4d053a38d3615ce495fee0e5f4e2d3c3f342ae13575a9f524a30987085650527d14fc3eeb69d253968a7371b98d89717683a50fa65c01bbf9e83ffee3
 Homepage: https://www.musicpd.org/
 Description: Music Player Daemon
  Music Player Daemon (MPD) is a server that allows remote access for
