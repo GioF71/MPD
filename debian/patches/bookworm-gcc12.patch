@@ -1,0 +1,72 @@
+Description: Fix GCC 12 C++23 constexpr compatibility
+ GCC 12 rejects a local static constexpr variable inside a constexpr
+ function and reinterpret_cast inside constexpr functions. Remove those
+ constexpr qualifiers so MPD 0.25.3 builds with Debian bookworm's GCC 12.
+Author: GioF71 <giovanni.fulco@gmail.com>
+Forwarded: not-needed
+
+diff --git a/src/decoder/plugins/MadDecoderPlugin.cxx b/src/decoder/plugins/MadDecoderPlugin.cxx
+index f2c998609..249238819 100644
+--- a/src/decoder/plugins/MadDecoderPlugin.cxx
++++ b/src/decoder/plugins/MadDecoderPlugin.cxx
+@@ -52,7 +52,7 @@ static constexpr unsigned DECODERDELAY = 529;
+ 
+ static constexpr Domain mad_domain("mad");
+ 
+-static constexpr std::span<const std::byte>
++static std::span<const std::byte>
+ ThisFrameSpan(const struct mad_stream &stream) noexcept
+ {
+ 	assert(stream.this_frame != nullptr);
+diff --git a/src/net/BareInetAddress.hxx b/src/net/BareInetAddress.hxx
+index 1f7b421a5..f7daeb09a 100644
+--- a/src/net/BareInetAddress.hxx
++++ b/src/net/BareInetAddress.hxx
+@@ -57,7 +57,7 @@ public:
+ 	constexpr void ClearBitsAfter(unsigned keep_bits) noexcept {
+ 		assert(keep_bits <= sizeof(array) * 8);
+ 
+-		static constexpr unsigned bits_per_word = sizeof(array[0]) * 8;
++		constexpr unsigned bits_per_word = sizeof(array[0]) * 8;
+ 
+ 		auto *p = std::begin(array), *end = std::end(array);
+ 
+diff --git a/src/net/IPv4Address.hxx b/src/net/IPv4Address.hxx
+index e14ae729c..5ac8650c4 100644
+--- a/src/net/IPv4Address.hxx
++++ b/src/net/IPv4Address.hxx
+@@ -217,7 +217,7 @@ public:
+ 	 * much for anything else.  Returns nullptr if the address is
+ 	 * not supported.
+ 	 */
+-	constexpr std::span<const std::byte> GetSteadyPart() const noexcept {
++	std::span<const std::byte> GetSteadyPart() const noexcept {
+ 		return {
+ 			reinterpret_cast<const std::byte *>(&address.sin_addr),
+ 			sizeof(address.sin_addr),
+diff --git a/src/net/IPv6Address.hxx b/src/net/IPv6Address.hxx
+index 85d5634a8..dabb43725 100644
+--- a/src/net/IPv6Address.hxx
++++ b/src/net/IPv6Address.hxx
+@@ -176,7 +176,7 @@ public:
+ 	 * much for anything else.  Returns nullptr if the address is
+ 	 * not supported.
+ 	 */
+-	constexpr std::span<const std::byte> GetSteadyPart() const noexcept {
++	std::span<const std::byte> GetSteadyPart() const noexcept {
+ 		return {
+ 			reinterpret_cast<const std::byte *>(&address.sin6_addr),
+ 			sizeof(address.sin6_addr),
+diff --git a/src/net/InetAddress.hxx b/src/net/InetAddress.hxx
+index 37bad170f..3ee995745 100644
+--- a/src/net/InetAddress.hxx
++++ b/src/net/InetAddress.hxx
+@@ -104,7 +104,7 @@ public:
+ 	 * much for anything else.  Returns nullptr if the address is
+ 	 * not supported.
+ 	 */
+-	constexpr std::span<const std::byte> GetSteadyPart() const noexcept {
++	std::span<const std::byte> GetSteadyPart() const noexcept {
+ 		switch (GetFamily()) {
+ 		case AF_INET:
+ 			return v4.GetSteadyPart();
