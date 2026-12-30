@@ -4,7 +4,7 @@ Hash: SHA512
 Architectures: amd64 arm64 armhf armel
 Codename: trixie
 Components: main
-Date: Wed, 30 Dec 2026 20:54:43 +0000
+Date: Wed, 30 Dec 2026 22:00:57 +0000
 Description: MPD 0.25.3 with integer upsampling patch (trixie)
 Label: mpd-ups
 Origin: GioF71
@@ -63,17 +63,17 @@ SHA512:
  7e4df5e4fdb3c9d7296423047e9d56823cf26e8b01579be3647bd0be7f1a0265f11e7c456ccd42f7210a230758eda04572b7aabbbfcb6d475e5a3e71b0e1310e             1768 main/binary-armhf/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEEX9yziHXw6NyxeBTRrjyUjYuEvlUFAms1b5MACgkQrjyUjYuE
-vlU/SA/+J83qImIYw/oC5bs0QcY0ngTj7q213P20N3ZX4Rrz9/5a7Rqt4veumDzl
-wVOhc0TKK/YrZomk6qF97c5bfA/cTdTeX7Qa5ee+Aan74ERn890slw2VZDq+F144
-BhpL8q4XXbxx3hLGYPrDfSByoi66oWYmwoP9rmRjraxk+Md4a3PcGjzq1+25GvZP
-cHV4AO06xczXqXVSa6md6nuiYsILwsYSZZ2HLqJXg+q8u/Nv0ejx2/sIe9B2AuWa
-DPuPUOZhPuG+ITZT7Z4dFotv2fEK2q7bnJMR05/VjmkvzBu03boAyVzwc/UOObQd
-Mg/yEyn2ykJSwfiiF22U7+z/NkeE/POFqWQFskGX4R5nYvAV6d/t1ma+viTmmaDH
-2JY6zX1aQU7SeU4m/wWa1qktckr9xH+qEP+nSOoq6mHwST1yvx0GpaW85PDfLsJz
-P/2i9TKIeoWWAdSt96ykHI+TpGveXW7VFV47e1GtZHatrFFG2mQHTBq0gVFIpYW5
-h5+HfAKzHOo3L4tTVEC9JY/Pin75XSfXojSZjpyFJjykdSDgCnOdAwJWB8fKffxU
-P4NZbcA+LlJcU7KweRiI6kzQK87Qphr+6GTdov/lVMX/YttftNhHRoLePzao5fK3
-4GNh6q8W31nxBudo2Y9WRIJc00UWQxwJ5pcDpeS1LShW2wMlKSg=
-=AMIJ
+iQIzBAEBCgAdFiEEX9yziHXw6NyxeBTRrjyUjYuEvlUFAms1fxkACgkQrjyUjYuE
+vlVFRg//deZLyk0rAq9kkEr6zOwQa1ltTvUoWqwh5r2UR0NmVUa3a/Z4y16kTaK0
+oYZQfxs5511uImCS5Ug89I4ej8nsGvZasdesnyiw2KnQENxxieSy61B64hPzJsOo
+dWcnkVuazvtK5Q74jIERpjoY43/UwqhvhOleF4HMecVORvIF0r8ePT23ziHHyX/u
+O6qVUOLyK17ZgMLTABcTyc/xCiJJAG5ogv19sgM/vDH8rMFi4OjSDES/rhZ21lU/
+0nJ592W0uYh1D++S5+vIwHbEm/CQYVUKlmMYDxqXtGdMlSwLhNVitk26rgmPW5D/
+Usx4EQi6OGxkTwfihTr73TzyQpkMybWDNogf+QtZ0aA5c1Df7uwRg82noA8qO0yD
+ZzIlbKsRAkwvLQ4T0GNOW737hdNl4+J3SEW5DwD+IkXLlBmAovWZKR7F8KnKwq5o
+rW3sqry+tiomkJigwcAIMPwFwmCEbiqCZr1RyZmhizazTOaNJmDRz1uUnK1oMQ8f
+sMq5636P+VuUCrBnByjNc3UbFEiGFsPABzdeCUtTPER7MsHo3N1jj+aXbP+eJYex
+dRPZzstNevYCZs6Zsw+Zb3F2xE63vNdiF+3J9CV5Qeg1F6EMfWFZlaSmiWc0EvRq
+plgxPPCgI9OkMZ4Xms/sHI1C5x4SVLWRid/kcbBuOW9tOF0yRs0=
+=Xuz7
 -----END PGP SIGNATURE-----
