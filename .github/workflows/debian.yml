@@ -84,6 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: write
       pages: write
       id-token: write
     environment:
@@ -121,6 +122,20 @@ jobs:
           APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
           APT_GPG_KEY_ID: ${{ secrets.APT_GPG_KEY_ID }}
         run: ./.github/scripts/publish-apt-repo.sh
+
+      - name: Delete old Pages artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids="$(gh api --paginate \
+            "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            --jq '.artifacts[] | select(.name | startswith("github-pages")) | .id')"
+          while IFS= read -r id; do
+            if [ -n "$id" ]; then
+              echo "Deleting old Pages artifact ${id}"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${id}"
+            fi
+          done <<< "$ids"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
