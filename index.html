@@ -1,2 +1,19 @@
 <!doctype html>
-<html><body><h1>MPD UPS APT Repository</h1><p>Initializing repository...</p></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MPD UPS APT Repository</title>
+</head>
+<body>
+  <h1>MPD UPS APT Repository</h1>
+  <p>Signed packages for Debian trixie (amd64 arm64 armhf armel).</p>
+  <pre>
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://GioF71.github.io/MPD/mpd-ups-archive-keyring.asc -o /etc/apt/keyrings/mpd-ups.asc
+sudo chmod a+r /etc/apt/keyrings/mpd-ups.asc
+echo "deb [signed-by=/etc/apt/keyrings/mpd-ups.asc] https://GioF71.github.io/MPD trixie main" | sudo tee /etc/apt/sources.list.d/mpd-ups.list
+sudo apt update
+sudo apt install mpd
+  </pre>
+</body>
+</html>
